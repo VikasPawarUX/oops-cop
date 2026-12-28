@@ -471,8 +471,8 @@ const calmDown = () => { A.hurry(false); document.body.classList.remove('hot', '
 const sweep = () => { sweepUp(); skyClear(); };
 function won() {
     state = 'won'; clock = 0; slowmo = 0.55; // across the line in slow motion
-  const before = starsAt(level), won3 = C.starsOf(run), first = level >= save.level; starred = { before, now: before | won3, run: won3 }; prize = R.rewards(run, { first, fresh: C.countStars(starred.now & ~before & 6) }); pay(prize.level + prize.stars); save.stars[level] = starred.now; delete save.best[level]; calmDown(); gift = level >= save.level ? advance(save) : null; // only a level never finished before counts towards a car
-  found = plan.last && !save.stamps.includes(plan.place.id); /* a stamp takes the whole stay */ moved = plan.last && first; /* on to somewhere else */ if (found) save.stamps.push(plan.place.id); toured = found && save.stamps.length === W.TOUR; save.level = Math.max(save.level, level + 1); store(); bring(level + 1);
+  const before = starsAt(level), won3 = C.starsOf(run), first = level >= save.level; starred = { before, now: before | won3, run: won3 }; prize = R.rewards(run, { first, fresh: C.countStars(starred.now & ~before & 6) }); pay(prize.level + prize.stars); save.stars[level] = starred.now; delete save.best[level]; calmDown(); gift = first ? advance(save) : gift?.won && !save.owned.includes(gift.id) ? { ...gift, from: gift.to } : null; /* trying again does not cost the new car its screen */ // only a level never finished before counts towards a car
+  found = plan.last && !save.stamps.includes(plan.place.id); /* a stamp takes the whole stay */ moved = plan.last && (first || moved && level === save.level - 1); /* on to somewhere else */ if (found) save.stamps.push(plan.place.id); toured = found && save.stamps.length === W.TOUR; save.level = Math.max(save.level, level + 1); store(); bring(level + 1);
   letGo(); away = { v: car.speed, cam: car.speed, cop: car.speed }; run.lane = Math.round(run.p); A.play('boost'); A.play('perfect'); confetti(); say(t('sWin'), 'good');
   emit(16, { x: car.x, y: 0.4, z: -car.s + 1.4, out: 2.2, up: 1.6, g: 0, life: 0.8, size: 0.42, grow: true, spread: 1.2, color: '#ffffff' });
 }
@@ -489,7 +489,7 @@ let shownAt = 0;
 const STAR = { first: 250, gap: 300, hit: 170 }; let paid = 0; // the stars punch in one after another, in milliseconds; the same numbers are in the style sheet
 function complete() {
   away.shown = true; const here = plan.place, soon = target(save), due = gift || (soon && { id: soon.id, from: soon.part }); /* a replay fills nothing, but still shows how far the next car is */ $('done').hidden = false; confetti(0.35, 0.3); $('done').classList.toggle('tour', toured);
-  $('dtrip').innerHTML = trip(plan, planOf(level - plan.part + plan.size + 1), found ? `<span id="dstamp">${stamp(here, W.COUNTRIES.indexOf(here))}</span>` : flag(here.flag), Math.min(plan.size, save.level - 1 - level + plan.part), save.level === level + 1); /* a finished country stamps its flag */ $('nextLvl').textContent = t('lvl', { n: level + 1 });
+  $('dtrip').innerHTML = trip(plan, planOf(level - plan.part + plan.size + 1), found ? `<span id="dstamp">${stamp(here, W.COUNTRIES.indexOf(here))}</span>` : flag(here.flag), Math.min(plan.size, save.level - 1 - level + plan.part), save.level === level + 1); /* a finished country stamps its flag */
   $('dstars').innerHTML = goals(starred.now, starred.before, C.taskDone(run, task.kind), task); [1, 2, 4].forEach((b, i) => starred.now & b && setTimeout(() => { if (!$('done').hidden) { A.play('star', i); } }, STAR.first + i * STAR.gap + STAR.hit));
   const stars = C.countStars(starred.run); slam(toured ? t('all') : t('done', { n: level }), 'dcheer'); $('done').dataset.stars = stars;
   // What was won besides the coins picked up on the way flies from the stars to the counter.
@@ -669,7 +669,7 @@ on('pause', () => setPaused(true));
 const early = () => performance.now() - shownAt < 350;
 on('cmain', () => { if (early() && !paused) return; $('cmain').blur(); if (paused) resume(); else Poki.adBreak(A.quiet, () => begin(level)); }); on('cback', () => { if (paused || !early()) leave(); });
 on('ago', () => { if (early() || state !== 'arrive') return; $('ago').blur(); start(level); });
-on('dnext', () => { if (early()) return; $('dnext').blur(); if (gift?.won) unveil(); else onward(); }); on('ulater', () => { if (early()) return; $('ulater').blur(); onward(); }); on('ubuy', () => { if (early() || !buy(save, gift.id)) return; save.ride = gift.id; store(); setCoins(save.shells); $('ubuy').blur(); $('ubuy').disabled = $('ulater').disabled = true; A.play('win'); confetti(1); setTimeout(onward, 1100); }); on('dback', () => { if (!early()) leave(); });
+on('dnext', () => { if (early()) return; $('dnext').blur(); if (gift?.won) unveil(); else onward(); }); on('ulater', () => { if (early()) return; $('ulater').blur(); onward(); }); on('ubuy', () => { if (early() || !buy(save, gift.id)) return; save.ride = gift.id; store(); setCoins(save.shells); $('ubuy').blur(); $('ubuy').disabled = $('ulater').disabled = true; A.play('win'); confetti(1); setTimeout(onward, 1100); }); on('dback', () => { if (!early()) leave(); }); on('dagain', () => { if (early()) return; $('dagain').blur(); Poki.adBreak(A.quiet, () => begin(level)); });
 const leave = () => { paused = false; if (level === save.level) showMenu(); else travel(save.level, showMenu); };
 
 function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio, ratio)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); snap = true; }

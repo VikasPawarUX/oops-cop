@@ -28,8 +28,9 @@ function setup() {
 
 // Has everything a scene needs prepared on the graphics card, side by side and without holding up the page; a scene drawn cold prepares one thing after another.
 // Browsers that cannot say when they are done count as done at once: then the first picture waits for the rest, as it always did.
+const LONGEST = 6000; // ms: a device that never says it is done must not keep the game waiting
 export function warmUp(renderer, scene, cam) {
-  kit ||= setup(); renderer.setRenderTarget(kit.target); const done = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); renderer.compile(kit.scene, kit.cam); return done;
+  kit ||= setup(); renderer.setRenderTarget(kit.target); const done = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); renderer.compile(kit.scene, kit.cam); return Promise.race([done, new Promise((ok) => setTimeout(ok, LONGEST))]);
 }
 
 const size = new T.Vector2();
