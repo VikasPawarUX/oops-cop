@@ -1,0 +1,9 @@
+<!doctype html><title>Game icon</title><style>body{margin:0;background:#dfe3ee;display:flex;gap:14px;align-items:flex-end;padding:14px;flex-wrap:wrap}canvas{border-radius:18%}</style>
+<script type="module">
+// The game's icon. Open it on the dev server; window.save(size) gives it as a PNG. The scene itself is in icon-scene.js.
+import { N, pose, shoot } from './icon-scene.js';
+pose(0); const pic = document.createElement('canvas'); pic.width = pic.height = N; pic.getContext('2d').drawImage(shoot(), 0, 0, N, N);
+const at = (p, size) => { let c = p; while (c.width / 2 >= size) { const d = document.createElement('canvas'); d.width = d.height = c.width / 2; const g = d.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, d.width, d.width); c = d; } if (c.width !== size) { const d = document.createElement('canvas'); d.width = d.height = size; const g = d.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, size, size); c = d; } return c; };
+for (const s of [512, 180, 64, 32]) { const c = at(pic, s); c.style.width = `${s}px`; document.body.append(c); }
+window.save = (size) => at(pic, size).toDataURL('image/png'); document.title = 'ready';
+</script>

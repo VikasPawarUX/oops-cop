@@ -1,0 +1,8 @@
+node_modules
+dist
+.DS_Store
+# Backups, finished builds and local settings stay on this computer.
+*.zip
+poki
+mockups
+.claude

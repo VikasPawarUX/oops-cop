@@ -1,0 +1,17 @@
+// Flags as small drawings: emoji flags do not show on Windows. All on a 30 x 20 field.
+const r = (x, y, w, h, c) => `<path d="M${x} ${y}h${w}v${h}h${-w}z" fill="${c}"/>`, bands = (...c) => c.map((q, i) => r(0, (i * 20) / c.length, 30, 20 / c.length + 0.05, q)).join(''), posts = (...c) => c.map((q, i) => r((i * 30) / c.length, 0, 30 / c.length + 0.05, 20, q)).join('');
+const star = (x, y, s, c = '#fff', turn = 0) => `<path fill="${c}" d="M${Array.from({ length: 10 }, (_, i) => { const a = turn - Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? s * 0.42 : s; return `${(x + Math.cos(a) * q).toFixed(2)} ${(y + Math.sin(a) * q).toFixed(2)}`; }).join('L')}z"/>`;
+const jack = '<path d="M0 0h30v20H0z" fill="#012169"/><path d="M0 0l30 20M30 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0l30 20M30 0L0 20" stroke="#c8102e" stroke-width="1.400"/><path d="M15 0v20M0 10h30" stroke="#fff" stroke-width="6.600"/><path d="M15 0v20M0 10h30" stroke="#c8102e" stroke-width="4"/>';
+const nordic = (bg, out, cross) => r(0, 0, 30, 20, bg) + r(8, 0, 5.4, 20, out) + r(0, 7.3, 30, 5.4, out) + r(9.4, 0, 2.6, 20, cross) + r(0, 8.7, 30, 2.6, cross);
+const FLAGS = {
+  us: Array.from({ length: 13 }, (_, i) => r(0, (i * 20) / 13, 30, 1.58, i % 2 ? '#fff' : '#b22234')).join('') + r(0, 0, 13, 10.8, '#3c3b6e') + Array.from({ length: 18 }, (_, i) => `<circle cx="${1.6 + (i % 6) * 1.95}" cy="${2 + Math.floor(i / 6) * 3.4}" r=".62" fill="#fff"/>`).join(''),
+  jp: r(0, 0, 30, 20, '#fff') + '<circle cx="15" cy="10" r="6" fill="#bc002d"/>', fr: posts('#0055a4', '#fff', '#ef4135'), ch: r(0, 0, 30, 20, '#d52b1e') + r(12.8, 4, 4.4, 12, '#fff') + r(9, 7.8, 12, 4.4, '#fff'),
+  ae: bands('#00732f', '#fff', '#111') + r(0, 0, 8, 20, '#f00'), it: posts('#009246', '#fff', '#ce2b37'), gb: jack,
+  au: r(0, 0, 30, 20, '#012169') + `<g transform="scale(.5)">${jack}</g>` + star(7.5, 15, 2.6) + star(22.5, 3.6, 1.4) + star(22.5, 16.4, 1.4) + star(18.8, 9, 1.4) + star(26, 7.6, 1.4) + star(24, 11, 0.8),
+  sg: bands('#ef3340', '#fff') + '<path d="M8.500 1.600a3.700 3.700 0 1 0 0 6.800a4.300 4.300 0 0 1 0-6.800" fill="#fff"/>' + star(10.4, 2.6, 0.9) + star(12.2, 4, 0.9) + star(11.5, 6.4, 0.9) + star(9.3, 6.4, 0.9) + star(8.6, 4, 0.9),
+  in: bands('#ff9933', '#fff', '#138808') + '<circle cx="15" cy="10" r="2.600" fill="none" stroke="#000080" stroke-width=".6"/><circle cx="15" cy="10" r=".6" fill="#000080"/>' + [0, 30, 60, 90, 120, 150].map((a) => `<path d="M12.400 10h5.200" stroke="#000080" stroke-width=".28" transform="rotate(${a} 15 10)"/>`).join(''),
+  nl: bands('#ae1c28', '#fff', '#21468b'), gr: Array.from({ length: 9 }, (_, i) => r(0, (i * 20) / 9, 30, 2.26, i % 2 ? '#fff' : '#0d5eaf')).join('') + r(0, 0, 11.1, 11.1, '#0d5eaf') + r(4.4, 0, 2.3, 11.1, '#fff') + r(0, 4.4, 11.1, 2.3, '#fff'),
+  ca: r(0, 0, 30, 20, '#fff') + r(0, 0, 7.5, 20, '#d52b1e') + r(22.5, 0, 7.5, 20, '#d52b1e') + '<path fill="#d52b1e" d="M15 3l1.300 2.500 1.500-.7-.6 3.400 1.900-1.800.4 1 2-.3-.8 1.900.9.600-2.900 2.400.4 1.200-3.600-.5.100 3.600h-1.200l.1-3.600-3.600.5.4-1.200-2.900-2.400.9-.6-.8-1.900 2 .3.4-1 1.900 1.800-.6-3.400 1.500.7z"/>',
+  br: r(0, 0, 30, 20, '#009c3b') + '<path d="M15 2.200L27.200 10 15 17.800 2.800 10z" fill="#ffdf00"/><circle cx="15" cy="10" r="4.300" fill="#002776"/><path d="M10.900 9q4.600-.6 8 2.700" stroke="#fff" stroke-width=".9" fill="none"/>', no: nordic('#ba0c2f', '#fff', '#00205b'),
+};
+export const flag = (id) => `<svg class="flag" viewBox="0 0 30 20" preserveAspectRatio="none" aria-hidden="true">${FLAGS[id]}</svg>`;

@@ -1,0 +1,2 @@
+import http from 'node:http'; import fs from 'node:fs'; const D = process.argv[2];
+http.createServer((q, r) => { r.setHeader('Access-Control-Allow-Origin', 'http://127.0.0.1:5199'); const m = q.url.match(/^\/([a-z0-9]+)\/(\d{1,4})$/); if (q.method !== 'POST' || !m) return r.end(); const b = []; q.on('data', (d) => b.push(d)).on('end', () => { fs.mkdirSync(`${D}/${m[1]}`, { recursive: true }); fs.writeFileSync(`${D}/${m[1]}/${m[2].padStart(4, '0')}.jpg`, Buffer.concat(b)); r.end('ok'); }); }).listen(5196, '127.0.0.1');

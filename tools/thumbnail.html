@@ -1,0 +1,7 @@
+<!doctype html><title>Thumbnail, scene 1</title><style>body{margin:0;background:#222}canvas{display:block;width:620px}</style><canvas id="c" width="1280" height="1280"></canvas>
+<script type="module">
+// The first scene of the animated thumbnail: the icon coming to life. draw(t) shows one moment of it.
+import { pose, shoot, END } from './icon-scene.js'; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+window.END = END; window.draw = (t) => { pose(t); g.drawImage(shoot(), 0, 0, 1280, 1280); return c; }; draw(0); document.title = 'ready';
+window.sheet = (from, to, n = 12) => { const w = document.createElement('canvas'); w.width = 1240; w.height = 930; const k = w.getContext('2d'); for (let i = 0; i < n; i++) { draw(from + (to - from) * i / (n - 1)); k.drawImage(c, (i % 4) * 310, Math.floor(i / 4) * 310, 308, 308); } w.style.width = '100%'; w.id = 'w'; document.getElementById('w')?.remove(); document.body.prepend(w); };
+</script>
