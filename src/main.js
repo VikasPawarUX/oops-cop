@@ -21,6 +21,8 @@ import { buildSection, disposeSection, flow } from './scenery.js';
 import { themeOf, reflections, makeWeather } from './sky.js';
 import { warmUp, inkRender, smoothing } from './ink.js';
 import { looksFor, makePace } from './pace.js';
+import { rollers } from './roll.js';
+import { snug } from './snug.js';
 import { VIEW, TILT, TURN, FOV, PULL } from './view.js';
 import { flag } from './flags.js';
 import { stamp } from './stamps.js';
@@ -371,7 +373,7 @@ function plus(n, streak) { const p = lift.set(car.x, 2.6, -car.s).project(cam), 
 let shoutFor = 0;
 // Big words shrink, if they must, to keep clear of the edges: some languages need longer ones.
 function fit(e, room = innerWidth * 0.94) { e.style.fontSize = ''; const wide = Math.max(e.offsetWidth, e.scrollWidth); if (wide > room) e.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(e).fontSize) * (room / wide) * 10) / 10}px`; }
-const refit = () => { for (const k of ['ctitle', 'aname', 'dcheer', 'anew']) if ($(k).offsetWidth) fit($(k)); };
+const refit = () => { for (const k of ['ctitle', 'aname', 'dcheer', 'anew']) if ($(k).offsetWidth) fit($(k)); snug($('dnext'), true); snug($('play')); };
 function say(text, mood = 'fine') {
   const box = $('say').firstElementChild; box.className = ''; void box.offsetWidth;
   box.innerHTML = `<b aria-label="${text}">${[...text].map((c, i) => `<i aria-hidden="true" style="--i:${i}">${c === ' ' ? '&nbsp;' : c}</i>`).join('')}</b>`; fit(box.firstElementChild); box.className = `go ${mood}`; shoutFor = 2;
@@ -496,7 +498,7 @@ function complete() {
   filling = 0; $('dnew').hidden = !due; if (due) { const v = M.VEHICLES.find((q) => q.id === due.id), p = shape = silhouette(renderer, v); resize(); frame(0); $('cdark').src = p.dark; $('cfull').src = p.full; for (const [k, x] of [['--ratio', p.ratio], ['--mask', `url(${p.mask})`], ['--x', `${p.x}%`], ['--y', `${p.y}%`]]) $('dcar').style.setProperty(k, x); fillTo(due.from); if (gift) filling = requestAnimationFrame((t) => fill(t + 420)); }
   A.play(save.music ? 'cheer' : 'win'); /* the chase music carries straight on */
   const beats = [1, 2, 4].flatMap((b, i) => (starred.now & b ? [(STAR.first + i * STAR.gap + STAR.hit) / 1000] : [])); fireworks({ beats, finale: stars === 3 ? 1.75 : 0, on: () => !$('done').hidden || !$('unlock').hidden, sound: (n, k) => { if (!document.hidden && !$('done').hidden) A.play(n, k); } }); /* a new car gets its own sound, without the bangs */
-  shownAt = performance.now(); $('dnext').focus({ preventScroll: true });
+  $('nextLvl').textContent = t('lvl', { n: level + 1 }); snug($('dnext'), true); $('dnext').setAttribute('aria-label', `${t('continue')}: ${t('level', { n: level + 1 })}`); shownAt = performance.now(); $('dnext').focus({ preventScroll: true });
 }
 // The next car, coming out of the dark from the wheels up.
 let filling = 0;
@@ -666,7 +668,7 @@ addEventListener('blur', () => setPaused(true)); document.addEventListener('visi
 function mute() { save.muted = !save.muted; store(); A.setMuted(save.muted); if (state === 'menu') ui.refresh(); }
 const on = (id, fn) => $(id).addEventListener('click', () => { if (Poki.busy() || moving) return; A.unlock(); A.play('click'); fn(); });
 // The wheel never scrolls the page around the game; it moves our own lists instead.
-addEventListener('wheel', (e) => { e.preventDefault(); const strip = document.querySelector('#menu > section:not([hidden]) .strip'); if (strip) strip.scrollLeft += e.deltaY + e.deltaX; const s = e.target.closest?.('.sheet'); if (s) s.scrollTop += e.deltaY; }, { passive: false });
+addEventListener('wheel', (e) => { e.preventDefault(); const strip = document.querySelector('#menu > section:not([hidden]) .strip'); if (strip) strip.scrollLeft += e.deltaY + e.deltaX; const s = e.target.closest?.('.sheet'), r = s?.querySelector('.roll') || s; if (r) r.scrollTop += e.deltaY; }, { passive: false });
 on('pause', () => setPaused(true));
 // A card that has only just appeared ignores presses meant for the car.
 const early = () => performance.now() - shownAt < 350;
@@ -676,7 +678,7 @@ on('dnext', () => { if (early()) return; $('dnext').blur(); if (gift?.won) unvei
 const leave = () => { paused = false; if (level === save.level) showMenu(); else travel(save.level, showMenu); };
 
 function resize() { newScreen(); renderer.setPixelRatio(looks[pace.at][0]); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); snap = true; }
-Poki.init(); addEventListener('resize', resize); addEventListener('resize', refit); A.setMuted(save.muted); A.setMusic(save.music); resize();
+Poki.init(); rollers(); addEventListener('resize', resize); addEventListener('resize', refit); A.setMuted(save.muted); A.setMusic(save.music); resize();
 Promise.all([bring(save.level), ...['900 92px "Overpass"', `italic 900 92px ${getComputedStyle(document.body).fontFamily}`, `italic 700 20px ${getComputedStyle(document.body).fontFamily}`].map((f) => document.fonts.load(f, letters().replace(/\s/g, '')).catch(() => {}))]).then(opening);
 // The menu comes first: only what it shows is waited for. The road and the pictures of the cars are made ready behind it.
 async function opening() {

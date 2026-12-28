@@ -1,4 +1,5 @@
 // Menu screens: play, garage, upgrades, passport, settings and the (unlinked) daily bonus.
+import { snug } from './snug.js';
 import { VEHICLES } from './models.js';
 import { DAILY, dailyState, today, nextCar, PARTS, tuned, statsOf, partState, fitPart } from './logic.js';
 import { target, buy, isOpen } from './unlocks.js';
@@ -56,13 +57,13 @@ export function makeUI(o) { // o: save, store, sound(name), stage, play(level), 
   }
   function go(name) { if ($('menu').hidden || name === open) return; o.sound('click'); if (name === 'garage') { const g = goal(); look = g?.ready ? g.car.id : save.ride; } show(name); }
   const bars = (now) => statsOf(now).map((s) => `<div><dt>${s.name}</dt><dd><i style="--part:${s.part.toFixed(3)}"></i><b>${s.text}</b></dd></div>`).join('');
-  const centre = (row, on, first) => { if (on) row.scrollTo({ left: on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2, behavior: first ? 'instant' : 'smooth' }); };
+  const centre = (row, on, first) => { if (!on) return; const a = row.getBoundingClientRect(), b = on.getBoundingClientRect(); row.scrollTo({ left: row.scrollLeft + b.left + b.width / 2 - a.left - a.width / 2, behavior: first ? 'instant' : 'smooth' }); };
   const coin = '<svg class="ico" aria-hidden="true"><use href="#i-coin"/></svg>', button = (id, inner, off) => { $(id).disabled = off; $(id).innerHTML = `<span>${inner}</span>`; };
 
   // Play: where the next level is, with the stops around it.
   function home() {
     const level = save.level, p = o.plan(level), from = Math.max(1, p.stop - 2); o.home(level);
-    $('stopCity').textContent = city(p.place); $('playLvl').textContent = t('lvl', { n: level }); $('play').setAttribute('aria-label', `${t('play')}: ${t('level', { n: level })}`);
+    $('stopCity').textContent = city(p.place); $('playLvl').textContent = t('lvl', { n: level }); $('play').setAttribute('aria-label', `${t('play')}: ${t('level', { n: level })}`); snug($('play'));
     $('endless').classList.toggle('shut', level <= ENDLESS.opens); $('eopens').textContent = `${level - 1}/${ENDLESS.opens}`; $('endless').setAttribute('aria-label', level <= ENDLESS.opens ? `${t('endless')}: ${t('locked')}, ${level - 1}/${ENDLESS.opens}` : t('endless'));
     $('route').innerHTML = Array.from({ length: 5 }, (_, i) => { const n = from + i, q = o.plan(firstOf(n)).place; return `<li class="${n === p.stop ? 'on' : n < p.stop ? 'past' : ''}" aria-label="${city(q)}">${flag(q.flag)}${n < p.stop ? '<svg class="ico" aria-hidden="true"><use href="#i-tick"/></svg>' : n === p.stop ? tally(p.part - 1, p.size) : ''}</li>`; }).join('');
   }

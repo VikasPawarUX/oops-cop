@@ -94,7 +94,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ff8a7d; }
   </section>
 
   <section id="passport" class="sheet" data-a="passport" hidden>
-    <div class="box"><h2 class="ribbon"><span id="ptitle"></span></h2><ol id="stamps"></ol><ol id="levels" hidden></ol><button id="pback" class="btn blue" hidden><span data-t="back"></span></button></div>
+    <div class="box"><h2 class="ribbon"><span id="ptitle"></span></h2><div class="roll"><ol id="stamps"></ol><ol id="levels" hidden></ol></div><button id="pback" class="btn blue" hidden><span data-t="back"></span></button></div>
   </section>
 
   <section id="daily" class="sheet" hidden>
@@ -102,23 +102,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ff8a7d; }
   </section>
 
   <section id="settings" class="sheet" data-a="settings" hidden>
-    <div class="box"><h2 class="ribbon"><span data-t="settings"></span></h2>
+    <div class="box"><h2 class="ribbon"><span data-t="settings"></span></h2><div class="roll">
       <button id="setSound" class="toggle" role="switch"><b data-t="sound"></b><em></em></button>
       <button id="setMusic" class="toggle" role="switch"><b data-t="music"></b><em></em></button>
       <button id="setLang" class="toggle"><b data-t="language"></b><span class="which"></span></button>
       <div id="langs" role="group" data-a="language" hidden></div>
       <button id="reset" class="btn red"><span><svg class="ico" aria-hidden="true"><use href="#i-bin"/></svg><span data-t="reset"></span></span></button>
       <div id="sure" role="group" data-a="reset" hidden><p data-t="sure"></p><p class="row"><button id="resetNo" class="btn blue"><span data-t="cancel"></span></button><button id="resetYes" class="btn red"><span data-t="resetYes"></span></button></p></div>
-      <div id="small"><div id="credit"><span data-t="credit"></span> <b>Vikas Pawar</b></div><div id="version">v1.3</div></div>
-    </div>
+      <div id="small"><div id="credit"><span data-t="credit"></span> <b>Vikas Pawar</b></div><div id="version">v1.4</div></div>
+    </div></div>
   </section>
 
   <section id="help" class="sheet" data-a="help" hidden>
-    <div class="box"><h2 class="ribbon"><span data-t="help"></span></h2>
+    <div class="box"><h2 class="ribbon"><span data-t="help"></span></h2><div class="roll">
       <div class="ways" role="img" data-a="lead"><svg class="mouse" viewBox="0 8 84 98"><g stroke="#1f2340" stroke-linejoin="round" stroke-linecap="round"><rect x="24" y="25" width="56" height="77" rx="28" fill="#1f2340" stroke-width="5"/><rect x="24" y="21" width="56" height="77" rx="28" fill="#fff" stroke-width="5"/><path d="M50 21a26 26 0 0 0-26 26v6h26z" fill="#ffd23c" stroke-width="5"/><path d="M50 21v32M24 53h56" fill="none" stroke-width="5"/><rect x="46" y="32" width="11" height="17" rx="5.500" fill="#35a0ff" stroke-width="4"/></g><g fill="none" stroke-linecap="round"><path d="M13 36 5 32M20 22l-7-8M34 14l-3-9" stroke="#1f2340" stroke-width="10"/><path d="M13 36 5 32M20 22l-7-8M34 14l-3-9" stroke="#ffd23c" stroke-width="5"/></g></svg><i class="or" data-t="or"></i><span class="cap wide" data-t="space"></span><i class="or" data-t="or"></i><span class="pair"><span class="cap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.500 4v16L5 12z" fill="#fff" stroke="#1f2340" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/></svg></span><span class="cap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 4v16L19 12z" fill="#fff" stroke="#1f2340" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/></svg></span></span><svg class="tap" viewBox="4 0 82 112"><circle cx="40" cy="26" r="20" fill="none" stroke="#1f2340" stroke-width="11"/><circle cx="40" cy="26" r="20" fill="none" stroke="#ffd23c" stroke-width="5"/><g stroke="#1f2340" stroke-width="5" stroke-linejoin="round"><path d="M31 74V27a9 9 0 0 1 18 0v24l21 5q12 3 10 15l-3 18q-2 17-18 17H49q-9 0-14-8L18 76q-4-8 2-11 6-2 11 9z" transform="translate(0 4)" fill="#1f2340"/><path d="M31 74V27a9 9 0 0 1 18 0v24l21 5q12 3 10 15l-3 18q-2 17-18 17H49q-9 0-14-8L18 76q-4-8 2-11 6-2 11 9z" fill="#fff"/><path d="M49 51v12M61 54v10" fill="none"/></g></svg></div>
       <b class="lead"><span class="by-click" data-t="lead"></span><span class="by-tap" data-t="tap"></span></b>
       <ul id="tips"><li><svg class="ico" aria-hidden="true"><use href="#i-finish"/></svg><span data-t="tip1"></span></li><li><svg class="ico" aria-hidden="true"><use href="#i-police"/></svg><span data-t="tip2"></span></li><li><svg class="ico" aria-hidden="true"><use href="#i-fire"/></svg><span class="two-rows"><i data-t="tip3"></i> <i data-t="tip3b"></i></span></li><li><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg><span data-t="tip4"></span></li></ul>
-      <button id="helpOk" class="btn green"><span data-t="gotIt"></span></button>
+      </div><button id="helpOk" class="btn green"><span data-t="gotIt"></span></button>
     </div>
   </section>
 
@@ -140,8 +140,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ff8a7d; }
     <ol id="dstars"></ol>
     <h2 id="dcheer" role="img"></h2>
     <p id="dtrip"></p>
-    <div id="dnew"><div id="dcar" class="ride"><img id="cdark" alt=""><img id="cfull" alt=""><i id="cline"></i><p id="cpct" role="status"></p></div><b data-t="newCar"></b></div>
-    <p class="row"><button id="dback" class="btn white square" data-a="menu"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg></button><button id="dagain" class="btn blue square" data-a="again"><svg class="ico" aria-hidden="true"><use href="#i-retry"/></svg></button><button id="dnext" class="btn green huge"><span><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg><span data-t="continue"></span></span></button></p>
+    <div id="dnew" role="group" data-a="newCar"><div id="dcar" class="ride"><img id="cdark" alt=""><img id="cfull" alt=""><i id="cline"></i><p id="cpct" role="status"></p></div></div>
+    <p class="row"><button id="dback" class="btn white square" data-a="menu"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg></button><button id="dagain" class="btn blue square" data-a="again"><svg class="ico" aria-hidden="true"><use href="#i-retry"/></svg></button><button id="dnext" class="btn green huge"><span><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg><span id="nextLvl"></span></span></button></p>
   </div>
 </section>
 <section id="unlock" role="dialog" aria-modal="true" data-a="sale" hidden>
