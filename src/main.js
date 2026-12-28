@@ -19,7 +19,8 @@ import { characterOf } from './characters.js';
 import { load } from './places/index.js';
 import { buildSection, disposeSection, flow } from './scenery.js';
 import { themeOf, reflections, makeWeather } from './sky.js';
-import { warmUp, inkRender } from './ink.js';
+import { warmUp, inkRender, smoothing } from './ink.js';
+import { looksFor, makePace } from './pace.js';
 import { VIEW, TILT, TURN, FOV, PULL } from './view.js';
 import { flag } from './flags.js';
 import { stamp } from './stamps.js';
@@ -74,12 +75,12 @@ const flat = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), dummy = new T.Obje
 const SKIDS = 1800, skids = new T.InstancedMesh(flat, new T.MeshBasicMaterial({ color: '#15121d', transparent: true, opacity: 0.6, depthWrite: false }), SKIDS);
 skids.frustumCulled = false; skids.renderOrder = 2; scene.add(skids); let skidAt = 0; const tread = [null, null];
 const BITS = 420, bits = new T.InstancedMesh(new T.IcosahedronGeometry(1, 2), new T.MeshLambertMaterial({ emissive: '#ffffff', emissiveIntensity: 0.12 }), BITS);
-bits.frustumCulled = false; bits.castShadow = true; scene.add(bits);
+bits.frustumCulled = false; bits.castShadow = true; bits.setColorAt(0, tint.set('#ffffff')); scene.add(bits);
 // Smoke is soft and fades: flat pictures that always face the view, each with its own strength.
 const fade = new T.InstancedBufferAttribute(new Float32Array(BITS), 1), puffM = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, map: M.paint(128, 128, (g) => { const blob = (c, list) => { g.fillStyle = c; for (const [x, y, r] of list) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } }; // a cartoon cloud: shaded underneath, white on top
   g.filter = 'blur(1.5px)'; blob('#c9cfe6', [[64, 70, 40], [34, 74, 25], [94, 74, 25], [50, 44, 27], [82, 46, 25]]); blob('#ffffff', [[62, 62, 37], [36, 68, 21], [90, 66, 21], [50, 42, 23], [80, 44, 21]]); }) });
 puffM.onBeforeCompile = (h) => { h.vertexShader = h.vertexShader.replace('#include <common>', '#include <common>\nattribute float fade; varying float vFade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade = fade;'); h.fragmentShader = h.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFade;'); };
-const puffs = new T.InstancedMesh(new T.PlaneGeometry(1, 1), puffM, BITS); puffs.geometry.setAttribute('fade', fade); puffs.frustumCulled = false; puffs.renderOrder = 5; scene.add(puffs);
+const puffs = new T.InstancedMesh(new T.PlaneGeometry(1, 1), puffM, BITS); puffs.geometry.setAttribute('fade', fade); puffs.frustumCulled = false; puffs.renderOrder = 5; puffs.setColorAt(0, tint); scene.add(puffs); bits.count = puffs.count = 1; // only the live ones are drawn
 const parts = Array.from({ length: BITS }, () => ({ life: 0 })); let partAt = 0;
 // Two real lamps ride on whichever police car is nearest, so paint, walls, road and water all catch the colour.
 const RED = '#ff2418', BLUE = '#2458ff', blues = [RED, BLUE].map((c) => new T.PointLight(c, 0, 46, 1.55)); scene.add(...blues);
@@ -89,10 +90,8 @@ const beam = new T.SpotLight('#ffe2a0', 0, 26, 0.5, 0.7, 1.2); scene.add(beam, b
 function emit(n, o) {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * 6.28, k = Math.random(), at = partAt; partAt = (partAt + 1) % BITS; const life = o.life * (0.6 + k * 0.5);
-    parts[at] = { x: o.x + Math.cos(a) * k * (o.spread || 0.3), y: o.y, z: o.z + Math.sin(a) * k * (o.spread || 0.3), vx: Math.cos(a) * o.out * k + (o.vx || 0), vy: o.up * (0.5 + k), vz: Math.sin(a) * o.out * k + (o.vz || 0), g: o.g, life, full: life, size: o.size * (0.6 + Math.random() * 0.6), grow: !!o.grow };
-    bits.setColorAt(at, tint.set(Array.isArray(o.color) ? o.color[i % o.color.length] : o.color)); puffs.setColorAt(at, o.dye ? tint : tint.set('#ffffff')); // smoke is white unless it is asked to be fire
+    parts[at] = { x: o.x + Math.cos(a) * k * (o.spread || 0.3), y: o.y, z: o.z + Math.sin(a) * k * (o.spread || 0.3), vx: Math.cos(a) * o.out * k + (o.vx || 0), vy: o.up * (0.5 + k), vz: Math.sin(a) * o.out * k + (o.vz || 0), g: o.g, life, full: life, size: o.size * (0.6 + Math.random() * 0.6), grow: !!o.grow, dye: new T.Color(o.grow && !o.dye ? '#ffffff' : Array.isArray(o.color) ? o.color[i % o.color.length] : o.color) }; // smoke is white unless it is asked to be fire
   }
-  bits.instanceColor.needsUpdate = puffs.instanceColor.needsUpdate = true;
 }
 
 // ---------- State ----------
@@ -131,7 +130,7 @@ async function travel(n, then) {
   await Promise.all([bring(n), roadReady, pause(calm ? 0 : 280)]); clearTimeout(slow); then(); frame(0); moving = false; requestAnimationFrame(() => v.classList.remove('on')); bring(n + 1);
 }
 function clearRoad() {
-  run = null; tread[0] = tread[1] = null; dummy.scale.setScalar(0); dummy.updateMatrix(); for (let i = 0; i < SKIDS; i++) skids.setMatrixAt(i, dummy.matrix); skids.instanceMatrix.needsUpdate = true;
+  run = null; tread[0] = tread[1] = null; dummy.scale.setScalar(0); dummy.updateMatrix(); for (let i = 0; i < SKIDS; i++) skids.setMatrixAt(i, dummy.matrix); skids.instanceMatrix.clearUpdateRanges(); skids.instanceMatrix.addUpdateRange(0, SKIDS * 16); skids.instanceMatrix.needsUpdate = true;
   flying = []; heatUp = 0; A.hurry(false); document.body.classList.remove('hot', 'ebb'); for (const m of [beamer, mark, warn, landing, rocket, sling, ...chargers]) m.visible = false; $('seen').hidden = true; if (heli) heli.visible = false;
   for (const list of Object.values(props)) for (const m of list) m.visible = false; coinage.count = reds.count = 0; traffic?.set([]); signals.count = 0;
 }
@@ -569,7 +568,7 @@ function marks() {
   [-0.78, 0.78].forEach((w, i) => {
     const x = car.x - fx * 1.15 + fs * w, s = car.s - fs * 1.15 - fx * w, p = tread[i]; if (!on) { tread[i] = null; return; } if (!p) { tread[i] = [x, s]; return; }
     const d = Math.hypot(x - p[0], s - p[1]); if (d < 0.14) return;
-    dummy.position.set((x + p[0]) / 2, 0.075, -(s + p[1]) / 2); dummy.rotation.set(0, -Math.atan2(x - p[0], s - p[1]), 0); dummy.scale.set(0.24, 1, d); dummy.updateMatrix(); skids.setMatrixAt(skidAt, dummy.matrix); skidAt = (skidAt + 1) % SKIDS; skids.instanceMatrix.needsUpdate = true; tread[i] = [x, s];
+    dummy.position.set((x + p[0]) / 2, 0.075, -(s + p[1]) / 2); dummy.rotation.set(0, -Math.atan2(x - p[0], s - p[1]), 0); dummy.scale.set(0.24, 1, d); dummy.updateMatrix(); skids.setMatrixAt(skidAt, dummy.matrix); skids.instanceMatrix.addUpdateRange(skidAt * 16, 16); skidAt = (skidAt + 1) % SKIDS; skids.instanceMatrix.needsUpdate = true; tread[i] = [x, s];
     if (Math.random() < 0.3) emit(1, { x, y: 0.3, z: -s, out: 1.1, up: 1, g: 0, life: 0.6, size: 0.24, grow: true, vz: -car.speed * 0.3, spread: 0.2, color: '#ffffff' });
   });
 }
@@ -599,16 +598,19 @@ function view(dt) {
   const f = Math.round(look.z / 2) * 2, d = theme.dir; sun.target.position.set(0, 0, f); sun.position.set(d[0], d[1], d[2] + f);
 }
 
+const NONE = new T.Matrix4().makeScale(0, 0, 0);
 function animate(dt) {
   M.wind.value += dt; weather.update(dt, look.x, look.z, renderer.domElement.height / 900); flow(M.wind.value); if (run && onRoad()) { drawTraffic(); drawThrills(dt); drawMeter(); for (const e of run.list) if (e.jolt) e.jolt *= Math.exp(-dt * 5); }
   if (run) { pressure(dt); wind(dt); A.build(state === 'drive' ? Math.max(endless ? 0.8 * Math.min(1, run.D / 4000) : 0.65 * run.D / plan.goal, run.sprint) : state === 'won' ? 1 : 0); }
   if (shoutFor > 0) shoutFor -= dt;
-  for (let i = 0; i < BITS; i++) {
-    const p = parts[i]; if (p.life > 0) { p.life -= dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.g && p.y < 0.1 && p.vy < 0 && Math.abs(p.x) < 9 && p.y > -0.6) p.vy *= -0.35; }
-    const q = p.life > 0 ? p.life / p.full : 0; dummy.position.set(p.x || 0, p.y || 0, p.z || 0); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(q && !p.grow ? p.size * Math.min(1, q * 2) : 0); dummy.updateMatrix(); bits.setMatrixAt(i, dummy.matrix);
-    dummy.quaternion.copy(cam.quaternion); dummy.rotateZ((i % 7 - 3) * 0.16); dummy.scale.setScalar(q && p.grow ? p.size * (2.2 + 4.4 * (1 - q * q)) : 0); dummy.updateMatrix(); puffs.setMatrixAt(i, dummy.matrix); fade.setX(i, p.grow ? Math.min(1, (1 - q) * 9) * Math.min(1, q * 1.7) * 0.72 : 0);
+  let nb = 0, np = 0; for (let i = 0; i < BITS; i++) {
+    const p = parts[i]; if (!(p.life > 0)) continue; { p.life -= dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.g && p.y < 0.1 && p.vy < 0 && Math.abs(p.x) < 9 && p.y > -0.6) p.vy *= -0.35; }
+    const q = p.life / p.full; if (q <= 0) continue; dummy.position.set(p.x, p.y, p.z);
+    if (!p.grow) { dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(p.size * Math.min(1, q * 2)); dummy.updateMatrix(); bits.setMatrixAt(nb, dummy.matrix); bits.setColorAt(nb++, p.dye); continue; }
+    dummy.quaternion.copy(cam.quaternion); dummy.rotateZ((i % 7 - 3) * 0.16); dummy.scale.setScalar(p.size * (2.2 + 4.4 * (1 - q * q))); dummy.updateMatrix(); puffs.setMatrixAt(np, dummy.matrix); puffs.setColorAt(np, p.dye); fade.setX(np++, Math.min(1, (1 - q) * 9) * Math.min(1, q * 1.7) * 0.72);
   }
-  bits.instanceMatrix.needsUpdate = puffs.instanceMatrix.needsUpdate = fade.needsUpdate = true;
+  if (!nb) bits.setMatrixAt(0, NONE); if (!np) puffs.setMatrixAt(0, NONE); bits.count = Math.max(1, nb); puffs.count = Math.max(1, np); // one that cannot be seen keeps everything ready
+  bits.instanceMatrix.needsUpdate = bits.instanceColor.needsUpdate = puffs.instanceMatrix.needsUpdate = puffs.instanceColor.needsUpdate = fade.needsUpdate = true;
   if (theme.night && hero) { beam.position.set(hero.position.x, 2.4, hero.position.z); const y = hero.rotation.y; beam.target.position.set(hero.position.x - Math.sin(y) * 9, 0, hero.position.z - Math.cos(y) * 9); }
   flashers(dt); const live = roaring(); if (state !== 'busted') A.siren(false); A.motor(live ? car.speed * (state === 'drive' ? 1 + 1.8 * Math.max(-0.08, car.speed / plan.v - 1) * Math.min(1, run.time / 3) : 1) : 0, state === 'drive' ? Math.min(0.55, Math.abs(run.side) / 45) : 0);
 }
@@ -622,7 +624,7 @@ function flashers(dt) {
   sheen.forEach((m, i) => { m.visible = !!one && plan.place.id === 'miami'; if (one) { m.position.set(-30.5 + Math.sin(M.wind.value * 1.3 + i) * 0.6, 0.09, -camS - 8 + T.MathUtils.clamp((one.model.position.z + camS) * 0.4, -6, 5) + (i ? 2 : -2)); m.rotation.y = -0.68; m.scale.z = 13 * (1 + 0.12 * Math.sin(M.wind.value * 5 + i * 2)); m.material.opacity = strong * sharp[i]; } });
   // How close they are: heard in the siren, and seen as a glow creeping in from the corner they are coming from.
   const chased = cop && state === 'drive', want = chased ? T.MathUtils.clamp(1 - (gap - R.TUNING.gap.caught) / 11, 0, 1) : 0; heat += (want - heat) * (1 - Math.exp(-dt * 5));
-  $('heat').style.opacity = (heat * 0.9).toFixed(3); $('heat').style.setProperty('--red', sharp[0].toFixed(2)); $('heat').style.setProperty('--blue', sharp[1].toFixed(2));
+  $('heat').style.opacity = (heat * 0.9).toFixed(3); $('heat').firstElementChild.style.opacity = sharp[0].toFixed(2); $('heat').lastElementChild.style.opacity = sharp[1].toFixed(2);
   A.chase(cop && roaring() ? T.MathUtils.clamp(1.1 - gap / 34, 0.03, 1) : 0, state === 'won' ? 0.92 : 1.02);
 }
 
@@ -633,10 +635,11 @@ const mood = () => (paused ? 'paused' : state === 'drive' ? (lesson && !lesson.d
 function frame(real) { A.mood(mood()); const dt = !paused && slowmo > 0 && (state === 'drive' || state === 'won') ? real * 0.32 : lesson && !paused && state === 'drive' ? real * learn(real) : real; if (!paused) slowmo = Math.max(0, slowmo - real); Poki.playing(!paused && state === 'drive'); if (!paused) { bank += dt; while (bank >= STEP) { tick(); bank -= STEP; } animate(dt); } else { A.motor(0, 0); A.chase(0); } view(dt); inkRender(renderer, onRoad() ? scene : stage.scene, cam); }
 
 let then = performance.now();
-let slow = 0, ratio = 2;
+let screen0 = 0, looks, pace;
+function newScreen() { if (screen0 === (devicePixelRatio || 1)) return; screen0 = devicePixelRatio || 1; looks = looksFor(screen0, matchMedia('(pointer: coarse)').matches); pace = makePace(looks.length); smoothing(looks[0][1]); }
 function loop(now) {
-  // Slower machines trade sharpness for speed instead of dropping into slow motion.
-  slow = slow * 0.95 + Math.min(100, now - then) * 0.05; if (slow > 24 && ratio > 1 && !document.hidden) { ratio -= 0.5; slow = 0; resize(); }
+  // Slower machines trade a little sharpness for speed: the rules are in pace.js.
+  if (state !== 'drive' || paused || moving || document.hidden || clock < 1) pace.rest(); else if (pace.feel(now - then)) { const [dots, edges] = looks[pace.at]; smoothing(edges); renderer.setPixelRatio(dots); }
   frame(Math.min(0.1, (now - then) / 1000)); then = now; requestAnimationFrame(loop); }
 
 // ---------- Input ----------
@@ -672,7 +675,7 @@ on('ago', () => { if (early() || state !== 'arrive') return; $('ago').blur(); st
 on('dnext', () => { if (early()) return; $('dnext').blur(); if (gift?.won) unveil(); else onward(); }); on('ulater', () => { if (early()) return; $('ulater').blur(); onward(); }); on('ubuy', () => { if (early() || !buy(save, gift.id)) return; save.ride = gift.id; store(); setCoins(save.shells); $('ubuy').blur(); $('ubuy').disabled = $('ulater').disabled = true; A.play('win'); confetti(1); setTimeout(onward, 1100); }); on('dback', () => { if (!early()) leave(); }); on('dagain', () => { if (early()) return; $('dagain').blur(); Poki.adBreak(A.quiet, () => begin(level)); });
 const leave = () => { paused = false; if (level === save.level) showMenu(); else travel(save.level, showMenu); };
 
-function resize() { renderer.setPixelRatio(Math.min(devicePixelRatio, ratio)); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); snap = true; }
+function resize() { newScreen(); renderer.setPixelRatio(looks[pace.at][0]); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); snap = true; }
 Poki.init(); addEventListener('resize', resize); addEventListener('resize', refit); A.setMuted(save.muted); A.setMusic(save.music); resize();
 Promise.all([bring(save.level), ...['900 92px "Overpass"', `italic 900 92px ${getComputedStyle(document.body).fontFamily}`, `italic 700 20px ${getComputedStyle(document.body).fontFamily}`].map((f) => document.fonts.load(f, letters().replace(/\s/g, '')).catch(() => {}))]).then(opening);
 // The menu comes first: only what it shows is waited for. The road and the pictures of the cars are made ready behind it.
@@ -682,4 +685,4 @@ async function opening() {
   bring(save.level + 1); await roadReady; const more = () => { if (state === 'menu' && !document.hidden && !moving) { if (photos(6)) return ui.faces(album); } setTimeout(more, 60); }; setTimeout(more, 700);
 }
 
-if (import.meta.env.DEV) window.__drive = { TURN, TILT, VIEW, cam, R, W, M, T, travel, ui, scene, renderer, tick, frame, begin, start, press, save, setSnap: () => { snap = true; }, get run() { return run; }, get cop() { return cop; }, get crash() { return crash; }, C, get flying() { return flying; }, info: () => ({ state, level, plan, paused, camS, car, heat, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, textures: renderer.info.memory.textures, kids: scene.children.length }) };
+if (import.meta.env.DEV) window.__drive = { get pace() { return pace; }, get looks() { return looks; }, TURN, TILT, VIEW, cam, R, W, M, T, travel, ui, scene, renderer, tick, frame, begin, start, press, save, setSnap: () => { snap = true; }, get run() { return run; }, get cop() { return cop; }, get crash() { return crash; }, C, get flying() { return flying; }, info: () => ({ state, level, plan, paused, camS, car, heat, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, textures: renderer.info.memory.textures, kids: scene.children.length }) };

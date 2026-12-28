@@ -2,9 +2,11 @@
 // wherever one thing stands in front of another. far > 0 lets the outline fade with distance, for postcards.
 import * as T from 'three';
 
-let kit;
+let kit, smooth = 4;
+// How finely edges are smoothed: 4 is best, 2 is lighter work.
+export function smoothing(n) { smooth = n; if (kit && kit.target.samples !== n) { kit.target.dispose(); kit.target.samples = n; } }
 function setup() {
-  const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4, depthTexture: new T.DepthTexture(1, 1) });
+  const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: smooth, depthTexture: new T.DepthTexture(1, 1) });
   const mat = new T.ShaderMaterial({
     depthTest: false, depthWrite: false, uniforms: { pic: { value: target.texture }, deep: { value: target.depthTexture }, size: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 100 }, unit: { value: 1 }, fade: { value: 0 } },
     vertexShader: 'varying vec2 at; void main(){ at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',
