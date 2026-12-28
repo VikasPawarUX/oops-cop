@@ -162,7 +162,7 @@ function roll() {
   const k = Math.floor(run.D / E.ENDLESS.mark); if (k > miles) { miles = k; pay(E.ENDLESS.bonus); say(`${money(k * E.ENDLESS.mark)} ${t('m').toUpperCase()}!`, 'best'); A.play('good'); plus(E.ENDLESS.bonus, 1); }
 }
 let miles = 0;
-const ui = makeUI({ speak: (k) => { save.lang = k; store(); speak(k); }, reset: startOver, save, coins: setCoins, cheer: () => confetti(0.8), fly: (x, y, paid) => flyCoins(x, y, paid, save.shells, coinSound), plan: planOf, store, stage, sound: (n) => { A.unlock(); A.play(n); }, audio: () => { A.setMuted(save.muted); A.setMusic(save.music); }, endless: goEndless, play: (n) => { if (moving) return; endless = false; const off = moved && n === save.level ? arrive : start, go = () => (warm && n === level && built === n ? off(n) : travel(n, () => off(n))); /* going home first does not cost the welcome */ if (runs) Poki.adBreak(A.quiet, go); else go(); }, stars: starsAt, horn: (id) => { A.unlock(); A.horn(characterOf(id).horn); }, home: (n) => wait(n), pictures: () => { while (!photos(1e9)); return album; } });
+const ui = makeUI({ speak: (k) => { save.lang = k; store(); speak(k); }, reset: startOver, save, coins: setCoins, cheer: () => confetti(0.8), fly: (x, y, paid) => flyCoins(x, y, paid, save.shells, coinSound), plan: planOf, store, stage, sound: (n) => { A.unlock(); A.play(n); }, audio: () => { A.setMuted(save.muted); A.setMusic(save.music); }, endless: goEndless, play: (n) => { if (moving) return; endless = false; const off = moved && n === save.level ? arrive : start, go = () => (warm && n === level && built === n ? off(n) : travel(n, () => off(n))); /* going home first does not cost the welcome */ if (runs) Poki.adBreak(A.quiet, go); else go(); }, stars: starsAt, shape: (v) => { const was = renderer.domElement.width, p = silhouette(renderer, v); if (renderer.domElement.width !== was) { resize(); frame(0); } return p; }, horn: (id) => { A.unlock(); A.horn(characterOf(id).horn); }, home: (n) => wait(n), pictures: () => { while (!photos(1e9)); return album; } });
 // Pictures of the cars for the garage, made a few at a time while the menu is up; opening the garage first finishes them there and then.
 let studio = null, album = null, developing = false;
 function photos(ms) {
@@ -373,7 +373,7 @@ function plus(n, streak) { const p = lift.set(car.x, 2.6, -car.s).project(cam), 
 let shoutFor = 0;
 // Big words shrink, if they must, to keep clear of the edges: some languages need longer ones.
 function fit(e, room = innerWidth * 0.94) { e.style.fontSize = ''; const wide = Math.max(e.offsetWidth, e.scrollWidth); if (wide > room) e.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(e).fontSize) * (room / wide) * 10) / 10}px`; }
-const refit = () => { for (const k of ['ctitle', 'aname', 'dcheer', 'anew']) if ($(k).offsetWidth) fit($(k)); snug($('dnext'), true); snug($('play')); };
+const refit = () => { for (const k of ['ctitle', 'aname', 'dcheer', 'anew']) if ($(k).offsetWidth) fit($(k)); snug($('dnext'), true); snug($('play')); snug($('utitle')); };
 function say(text, mood = 'fine') {
   const box = $('say').firstElementChild; box.className = ''; void box.offsetWidth;
   box.innerHTML = `<b aria-label="${text}">${[...text].map((c, i) => `<i aria-hidden="true" style="--i:${i}">${c === ' ' ? '&nbsp;' : c}</i>`).join('')}</b>`; fit(box.firstElementChild); box.className = `go ${mood}`; shoutFor = 2;
@@ -513,7 +513,7 @@ function fill(start) {
 }
 // A whole car: it spins in on the stage, under the confetti, with its price. It is for sale now, and stays for sale in the garage.
 function unveil() {
-  if (!gift?.won || state !== 'won' || $('done').hidden) return; const v = M.VEHICLES.find((q) => q.id === gift.id); gift.won = false; cancelAnimationFrame(filling); reveal = true; setCoins(save.shells); $('done').hidden = $('hud').hidden = true; $('unlock').hidden = false; $('uname2').textContent = v.name; $('uprice').textContent = money(v.price); $('ubuy').disabled = v.price > save.shells; $('ulater').disabled = false; document.body.classList.remove('playing');
+  if (!gift?.won || state !== 'won' || $('done').hidden) return; const v = M.VEHICLES.find((q) => q.id === gift.id); gift.won = false; cancelAnimationFrame(filling); reveal = true; setCoins(save.shells); $('done').hidden = $('hud').hidden = true; $('unlock').hidden = false; snug($('utitle')); $('uname2').textContent = v.name; $('uprice').textContent = money(v.price); $('ubuy').disabled = v.price > save.shells; $('ulater').disabled = false; document.body.classList.remove('playing');
   stage.show(v, true); confetti(1.2); A.play('unlock'); shownAt = performance.now(); $($('ubuy').disabled ? 'ulater' : 'ubuy').focus({ preventScroll: true });
 }
 const onward = () => { const n = level + 1, go = moved ? () => arrive(n) : () => start(n); Poki.adBreak(A.quiet, () => travel(n, go)); };
@@ -581,12 +581,14 @@ const HALF = T.MathUtils.degToRad(FOV / 2);
 const lockAt = new T.Vector3(), eye = new T.Vector3(), look = new T.Vector3(), wantEye = new T.Vector3(), wantLook = new T.Vector3(); let snap = true, glide = 0, road = true; // glide: 1 just after Start, while the view eases out
 // A touch of sky colour far off, more of it in haze and rain.
 const haze = (d) => { scene.fog.near = d * 1.05; scene.fog.far = d * (1.2 + 1.1 * theme.far ** 4); };
+// The garage: how much of the screen's height the car may take, and how far above the middle it stands. Above it are the coins, below it a button and the row of cards.
+function room() { const tall = innerWidth < innerHeight, small = innerHeight < 541, top = tall ? $('purse').getBoundingClientRect().bottom + 8 : small ? 8 : 26, end = $('cars').getBoundingClientRect().top - (small ? 48 : 92); return { h: Math.max(60, end - top) / innerHeight, mid: 0.5 - (top + end) / 2 / innerHeight }; }
 function view(dt) {
   const a = cam.aspect, tall = a < 1;
   if (!onRoad()) {
     // The toy on its coloured stage, sized to leave room for what each screen shows around it.
-    const at = reveal ? 'unlock' : ui.screen(); stage.update(dt, calm, at); const small = innerHeight < 521 && !tall, w = tall ? (at === 'upgrades' ? 0.74 : at === 'garage' ? 0.86 : at === 'unlock' ? 0.84 : 1) : at === 'upgrades' ? (small ? 0.35 : 0.42) : 0.62, h = tall ? (at === 'home' ? 0.42 : 0.34) : at === 'garage' ? (small ? 0.42 : 0.47) : at === 'unlock' ? (small ? 0.38 : 0.44) : 0.52, up = stage.high();
-    const d = Math.max(5.1 / (w * a), (up + 1.3) / h) / (2 * Math.tan(HALF)), full = 2 * Math.tan(HALF) * d, shift = tall ? (at === 'home' || at === 'unlock' ? 0 : at === 'upgrades' ? -0.24 : -0.08) : at === 'garage' ? -0.05 : at === 'unlock' ? (small ? 0.07 : 0.045) : at === 'home' ? 0.02 : -0.03; wantLook.set(0, up * 0.42 + shift * full, 0); wantEye.set(0, wantLook.y + d * 0.24, d * 0.97);
+    const at = reveal ? 'unlock' : ui.screen(); stage.update(dt, calm, at); const small = innerHeight < 521 && !tall, w = tall ? (at === 'upgrades' ? 0.74 : at === 'garage' ? 0.86 : at === 'unlock' ? 0.84 : 1) : at === 'upgrades' ? (small ? 0.35 : 0.42) : 0.62, h = tall ? (at === 'home' ? 0.42 : 0.34) : at === 'garage' ? (small ? 0.42 : 0.47) : at === 'unlock' ? (small ? 0.38 : 0.44) : 0.52, up = stage.high(), garage = at === 'garage' ? room() : null;
+    const d = Math.max(5.1 / (w * a), garage ? (up + 0.95) / garage.h : (up + 1.3) / h) / (2 * Math.tan(HALF)), full = 2 * Math.tan(HALF) * d, shift = tall ? (at === 'home' || at === 'unlock' ? 0 : at === 'upgrades' ? -0.24 : -0.08) : at === 'garage' ? -0.05 : at === 'unlock' ? (small ? 0.07 : 0.045) : at === 'home' ? 0.02 : -0.03; wantLook.set(0, garage ? up / 2 - 0.12 - garage.mid * full : up * 0.42 + shift * full, 0); wantEye.set(0, wantLook.y + d * 0.24, d * 0.97);
   } else {
     const t = T.MathUtils.degToRad(tall ? TILT.tall : TILT.wide), o = T.MathUtils.degToRad(tall ? TURN.tall : TURN.wide), high = tall ? Math.max(38, 23.5 / a) : Math.max(VIEW.high, VIEW.wide / a), d = high / (2 * Math.tan(HALF)), bust = crash && (state === 'busted' || state === 'over'), up = state === 'drive' ? run.y : 0, q = bust ? d * 0.7 : d * (1 - 0.045 * up + (state === 'drive' ? 0.06 * run.rush : 0)) * zoom; // closer over a jump, wider on a boost
     const pull = calm || state !== 'drive' ? 1 : T.MathUtils.clamp(1 + T.MathUtils.clamp((car.speed / plan.v - 0.95) * 0.35, 0, 0.07) - 0.09 * breath - 0.04 * run.sprint, tall ? 1 : PULL.near, PULL.far); zoom += (pull - zoom) * (1 - Math.exp(-dt * 2.5)); // wider with speed, tighter with the police on the bumper, and never too tight to see what is coming
@@ -595,7 +597,9 @@ function view(dt) {
   }
   if (road !== onRoad()) { road = !road; snap = true; }
   const e = snap ? 1 : 1 - Math.exp(-dt * (!onRoad() ? 14 : state === 'busted' || state === 'over' ? 3 : 9 + 20 - 26.2 * glide)); glide = Math.max(0, glide - dt / 1.1); snap = false; eye.lerp(wantEye, e); look.lerp(wantLook, e); cam.position.copy(eye); cam.lookAt(look);
-  if (!onRoad() && !$('garage').hidden) { cam.updateMatrixWorld(); const p = lockAt.set(0, 0, 0).project(cam); $('hold').style.translate = `${((p.x + 1) / 2) * innerWidth}px ${((1 - p.y) / 2) * innerHeight}px`; } // the padlock and the button under it stay on the car
+  if (!onRoad() && !$('garage').hidden) { // what buys or drives the car stands right under it, and the dark shape stands where the car would
+    cam.updateMatrixWorld(); const y = (p) => ((1 - p.project(cam).y) / 2) * innerHeight, top = y(lockAt.set(0, stage.high(), -0.6)), foot = y(lockAt.set(0, 0, 1.75)); $('hold').style.translate = `${innerWidth / 2}px ${foot}px`; $('garage').style.setProperty('--car', `${foot - top}px`); $('garage').style.setProperty('--mid', `${(0.5 - room().mid) * innerHeight}px`);
+  }
   if (shake > 0) { shake -= dt; if (!calm) { cam.position.x += (Math.random() - 0.5) * shake; cam.position.y += (Math.random() - 0.5) * shake; } }
   const f = Math.round(look.z / 2) * 2, d = theme.dir; sun.target.position.set(0, 0, f); sun.position.set(d[0], d[1], d[2] + f);
 }

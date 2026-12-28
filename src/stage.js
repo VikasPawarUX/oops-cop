@@ -28,14 +28,15 @@ function lights(scene, shadow) {
 const UNKNOWN = '#1f2340', shade1 = (car, mat) => car.traverse((q) => { if (q.isMesh && !q.material.transparent) q.material = mat; });
 export function makeStage(renderer) {
   const scene = new T.Scene(), spot = new T.Group(), shade = M.flat(new T.ShadowMaterial({ color: '#3a1f5c', opacity: 0.34, depthWrite: false }), 30, 30, 0, 0.002, 0); lights(scene, true); scene.add(spot, shade); scene.environment = studio(renderer); scene.environmentIntensity = 0.5;
-  const lines = bands(); scene.add(lines); const drops = {}, dark = new T.MeshBasicMaterial({ color: UNKNOWN }); let turn = 0, shown = '', high = 1.7;
+  const lines = bands(); scene.add(lines); const drops = {}, dark = new T.MeshBasicMaterial({ color: UNKNOWN }); let turn = 0, shown = '', high = 1.7, gone = false;
   const fill = (v, locked) => { spot.clear(); const car = M.vehicle(v.id, v.paint); if (locked) shade1(car, dark); high = new T.Box3().setFromObject(car).max.y; spot.add(car); };
   return {
     scene, high: () => high,
+    hide(yes) { gone = yes; }, // a picture stands in for the car in the garage
     // A car not owned yet is only a dark shape.
     show(v, again, locked = false) { const key = v.id + locked; if (shown !== key || again) { shown = key; fill(v, locked); turn = 0; } },
     // A slow turn, and a little bounce when a car arrives.
-    update(dt, still, at) { turn += still ? 0 : dt; const u = lines.material.uniforms.at; u.value = (u.value + (still ? 0 : dt * GLIDE)) % 1; spot.visible = shade.visible = ['home', 'garage', 'upgrades', 'unlock'].includes(at); scene.background = drops[at] ||= backdrop(TONES[at]); spot.rotation.y = Math.PI - 0.85 + (at === 'unlock' ? turn * 0.9 - (still ? 0 : 5 * Math.exp(-turn * 3.2)) : Math.sin(turn * 0.5) * 0.3); const b = still ? 0 : Math.exp(-turn * 5) * Math.cos(turn * 16) * 0.12; spot.scale.set(1 + b * 0.6, 1 - b, 1 + b * 0.6); },
+    update(dt, still, at) { turn += still ? 0 : dt; const u = lines.material.uniforms.at; u.value = (u.value + (still ? 0 : dt * GLIDE)) % 1; spot.visible = shade.visible = !(gone && at === 'garage') && ['home', 'garage', 'upgrades', 'unlock'].includes(at); scene.background = drops[at] ||= backdrop(TONES[at]); spot.rotation.y = Math.PI - 0.85 + (at === 'unlock' ? turn * 0.9 - (still ? 0 : 5 * Math.exp(-turn * 3.2)) : Math.sin(turn * 0.5) * 0.3); const b = still ? 0 : Math.exp(-turn * 5) * Math.cos(turn * 16) * 0.12; spot.scale.set(1 + b * 0.6, 1 - b, 1 + b * 0.6); },
   };
 }
 

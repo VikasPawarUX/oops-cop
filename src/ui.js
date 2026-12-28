@@ -35,11 +35,11 @@ const wants = ({ kind, need }) => (kind === 'smash' ? t('wantSmash', { n: need }
 export const aim = (goal, mask, task) => `<h2>${t('aimTitle')} <em>${money(goal)} ${t('m')}</em></h2><ul>${[[1, t('aimEscape')], [2, wants(task)], [4, t('noHits')]].map(([b, say]) => `<li class="${mask & b ? 'lit' : ''}"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg>${say}</li>`).join('')}</ul>`;
 export const aimFree = (best) => `<h2>${t('free')}</h2>${best ? `<ul><li>${t('best', { n: best })}</li></ul>` : ''}`;
 export const goals = (mask, before, got, { kind, need }) => [[1, t('escaped')], [2, `${mask & 2 ? '' : `${got}/`}${need} ${t(kind)}`], [4, t('noHits')]].map(([b, say], i) => { const on = mask & b; return `<li class="${on ? 'lit' : ''}${on & ~before ? ' new' : ''}" style="--i:${i}" tabindex="0" aria-label="${say}: ${on ? 1 : 0}/1 ★"><svg class="ico" aria-hidden="true"><use href="#i-star3"/></svg><b>${say}</b></li>`; }).join('');
-// The way through this country: its flag, a bar with the levels done so far, the flag of the next one, and how far off that still is.
+// The way through this country: its flag, a bar with the levels done so far, the flag of the next one, and, for screen readers only, how far off that still is.
 // here, next: plans. mark: the flag, or the stamp once the country is finished. done: levels finished in it.
 export function trip(here, next, mark, done, fresh) {
-  const left = here.size - done, note = left ? t(next.lap === 1 ? 'more' : 'moreAgain', { n: left, to: `<b>${toCountry(next.place)}</b>` }) : t('finished', { to: `<b>${country(here.place)}</b>` });
-  return `<span class="trip" role="img" aria-label="${country(here.place)}: ${done}/${here.size}">${mark}<i class="way" style="--from:${((done - (fresh ? 1 : 0)) / here.size) * 100}%;--at:${(done / here.size) * 100}%"><em></em><b>${done}/${here.size}</b></i><span class="next${left ? '' : ' open'}">${flag(next.place.flag)}</span></span><span class="note">${note}</span>`;
+  const left = here.size - done, note = left ? t(next.lap === 1 ? 'more' : 'moreAgain', { n: left, to: toCountry(next.place) }) : t('finished', { to: country(here.place) });
+  return `<span class="trip" role="img" aria-label="${done}/${here.size}, ${note}">${mark}<i class="way" style="--from:${((done - (fresh ? 1 : 0)) / here.size) * 100}%;--at:${(done / here.size) * 100}%"><em></em><b>${done}/${here.size}</b></i><span class="next${left ? '' : ' open'}">${flag(next.place.flag)}</span></span>`;
 }
 export const tally = (done, size) => `<span class="tally" role="img" aria-label="${done}/${size}">${done}/${size}</span>`;
 export function makeUI(o) { // o: save, store, sound(name), stage, play(level), pictures(), audio(), plan(level), home(level)
@@ -74,13 +74,15 @@ export function makeUI(o) { // o: save, store, sound(name), stage, play(level), 
 
   function garage() {
     const row = $('cars'); pics ||= o.pictures();
-    if (!row.children.length) for (const v of VEHICLES) { const b = document.createElement('button'); b.className = 'tile'; b.dataset.id = v.id; b.innerHTML = `<img alt=""><svg class="ico lock" aria-hidden="true"><use href="#i-lock"/></svg><b>${v.name}</b><em></em>`; b.addEventListener('click', () => { o.sound('click'); pick(v.id); }); row.append(b); }
+    if (!row.children.length) for (const v of VEHICLES) { const b = document.createElement('button'); b.className = 'tile'; b.dataset.id = v.id; b.innerHTML = `<img alt=""><b><svg class="ico lock" aria-hidden="true"><use href="#i-lock"/></svg>${v.name}</b><em></em>`; b.addEventListener('click', () => { o.sound('click'); pick(v.id); }); row.append(b); }
     pick(look, true);
   }
   function pick(id, first) {
-    look = id; const v = car(id), own = save.owned.includes(id), sale = isOpen(save, id), ride = save.ride === id, short = v.price > save.shells; o.stage.show(v, false, !sale); $('vlock').toggleAttribute('hidden', sale); if (!first && heard !== id) o.horn(id); heard = id;
+    look = id; const v = car(id), own = save.owned.includes(id), sale = isOpen(save, id), ride = save.ride === id, short = v.price > save.shells; o.stage.show(v, false, !sale); if (!first && heard !== id) o.horn(id); heard = id;
     for (const b of $('cars').children) { const on = b.dataset.id === id, has = save.owned.includes(b.dataset.id), out = isOpen(save, b.dataset.id); b.classList.toggle('on', on); b.classList.toggle('own', has); b.classList.toggle('open', out); const pic = pics[out ? b.dataset.id : `${b.dataset.id}?`], img = b.firstElementChild; if (img.getAttribute('src') !== pic) img.src = pic; b.style.setProperty('--part', `${target(save)?.id === b.dataset.id ? target(save).part : 0}%`); b.setAttribute('aria-pressed', on); b.querySelector('em').innerHTML = has ? `<svg class="ico" aria-label="${t('owned')}"><use href="#i-tick"/></svg>` : `${coin}${money(car(b.dataset.id).price)}`; if (on) centre($('cars'), b, first); }
-    $('vname').textContent = v.name; const aimed = target(save), part = aimed?.id === id ? aimed.part : 0; $('vpay').textContent = ride ? t('driving') : own ? t('owned') : part ? t('unlocked', { n: part }) : ''; $('vpay').hidden = !$('vpay').textContent; $('vpay').classList.toggle('own', own);
+    $('vpay').hidden = !ride; $('gcar').hidden = sale; o.stage.hide(!sale);
+    // Not for sale yet: the dark shape from the win screen, filled as far as it is unlocked.
+    if (!sale) { const aimed = target(save), part = aimed?.id === id ? aimed.part : 0, p = o.shape(v), g = $('gcar'); g.querySelector('.dark').src = p.dark; g.querySelector('.full').src = p.full; for (const [k, x] of [['--ratio', p.ratio], ['--x', `${p.x}%`], ['--y', `${p.y}%`], ['--up', `${part ? p.low + (part / 100) * (p.high - p.low) : 0}%`]]) g.style.setProperty(k, x); g.querySelector('.pct').textContent = part ? `${part}%` : ''; g.setAttribute('aria-label', `${v.name}: ${part ? t('unlocked', { n: part }) : t('locked')}`); }
     $('take').toggleAttribute('hidden', ride); button('take', ride ? t('driving') : own ? t('drive') : `${coin}${money(v.price)}`, ride || (!own && (short || !sale))); $('take').setAttribute('aria-label', ride ? t('driving') : own ? `${t('drive')}: ${v.name}` : sale ? `${t('buy')}: ${v.name}, ${money(v.price)} ${t('coins')}` : `${v.name}: ${t('locked')}`);
   }
   function take() {

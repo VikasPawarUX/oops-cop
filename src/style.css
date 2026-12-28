@@ -63,7 +63,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* Paused, busted, level complete */
 .stack { display: grid; justify-items: center; gap: 24px; } .stack > * { animation: rise .3s cubic-bezier(.2,1.500,.4,1) both; } .stack > :nth-child(2) { animation-delay: .07s; } .stack > :nth-child(3) { animation-delay: .14s; } #card .stack > .ribbon { margin-bottom: 12px; }
 /* Paused and busted: home and the main button side by side, the same height. Busted is big plain lettering, no banner. */
-#card .row { gap: 14px; } #card .btn .ico { filter: drop-shadow(0 3px 0 var(--ink)); } :is(#cmain, #dnext, #ago) > span { gap: .3em; } :is(#cmain, #dnext, #ago) .ico { flex: none; font-size: .95em; } :is(#dnext, #ago) .ico { filter: drop-shadow(0 3px 0 var(--ink)); }
+#card .row { gap: 14px; } #card .btn .ico { filter: drop-shadow(0 3px 0 var(--ink)); } :is(#cmain, #dnext, #ago, #ulater) > span { gap: .3em; } :is(#cmain, #dnext, #ago, #ulater) .ico { flex: none; font-size: .95em; } :is(#dnext, #ago, #ulater) .ico { filter: drop-shadow(0 3px 0 var(--ink)); }
 #cback { --h: 76px; min-width: 0; width: var(--h); padding-inline: 0; }
 #card { background: radial-gradient(#8a35eb8c, #5a17c4e6 75%); } body:has(#card:not([hidden])) #hud { visibility: hidden; }
 #card .ribbon.big { font-size: clamp(72px, 13vw, 150px); max-width: none; rotate: -4deg; letter-spacing: -.01em; animation: jolt .45s .62s both; filter: drop-shadow(0 .06em 0 var(--ink)); } #card .ribbon::before, #card .ribbon::after { content: none; }
@@ -77,8 +77,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #veil { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: linear-gradient(#ff6fae, #ffb15c); font-size: 24px; text-shadow: var(--edge); opacity: 0; pointer-events: none; transition: opacity .28s; } #veil.on { opacity: 1; pointer-events: auto; }
 
 /* The next car: a dark shape that fills in from the bottom. */
-.ride[hidden] { display: none; } .ride img { position: absolute; inset: 0; width: 100%; height: 100%; } #cfull { clip-path: inset(calc(100% - var(--up)) 0 0 0); } #cline { position: absolute; inset: 0; overflow: hidden; -webkit-mask: var(--mask) center / 100% 100%; mask: var(--mask) center / 100% 100%; opacity: 0; transition: opacity .15s; } #cline::before { content: ""; position: absolute; left: 0; right: 0; bottom: var(--up); height: 5px; margin-bottom: -2px; background: #fff; box-shadow: 0 0 14px 5px #fff; } .busy #cline { opacity: 1; }
-#cpct { position: absolute; left: var(--x); top: var(--y); translate: -50% -50%; font-size: calc(var(--h) * .27); line-height: 1; text-shadow: var(--edge); font-variant-numeric: tabular-nums; } .ride.pop { animation: plump .38s; } @keyframes plump { 40% { scale: 1.07; } }
+.ride[hidden] { display: none; } .ride img { position: absolute; inset: 0; width: 100%; height: 100%; } .ride .full { clip-path: inset(calc(100% - var(--up)) 0 0 0); } #cline { position: absolute; inset: 0; overflow: hidden; -webkit-mask: var(--mask) center / 100% 100%; mask: var(--mask) center / 100% 100%; opacity: 0; transition: opacity .15s; } #cline::before { content: ""; position: absolute; left: 0; right: 0; bottom: var(--up); height: 5px; margin-bottom: -2px; background: #fff; box-shadow: 0 0 14px 5px #fff; } .busy #cline { opacity: 1; }
+.pct { position: absolute; left: var(--x); top: var(--y); translate: -50% -50%; font-size: calc(var(--h) * .27); line-height: 1; text-shadow: var(--edge); font-variant-numeric: tabular-nums; } .ride.pop { animation: plump .38s; } @keyframes plump { 40% { scale: 1.07; } }
 #done { animation: dim .22s both; } @keyframes dim { from { opacity: 0; } }
 #unlock { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(34px + var(--pt)) 16px calc(38px + var(--pb)); } #unlock[hidden] { display: none; } #unlock .ribbon > span { text-transform: uppercase; text-align: center; } #unlock .stack { gap: 14px; } #unlock .row { gap: 16px; animation: rise .32s .45s cubic-bezier(.2,1.5,.4,1) both; }
 #confetti { position: fixed; inset: 0; z-index: 8; width: 100%; height: 100%; pointer-events: none; } #confetti[hidden], #sky[hidden] { display: none; } #sky { position: fixed; inset: 0; z-index: 5; width: 100%; height: 100%; pointer-events: none; }
@@ -178,10 +178,10 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @media (max-height: 540px) and (orientation: landscape) { #play { font-size: 34px; } #dnext { font-size: 30px; } }
 @media (max-height: 430px) and (orientation: landscape) { #play { font-size: 27px; padding-inline: 26px; } #dnext { font-size: 24px; } }
 /* Locked cars: a dark shape with a padlock on it. */
-#vlock { display: block; width: 92px; height: 92px; pointer-events: none; filter: drop-shadow(0 4px 0 #0e1130a0); } #vlock[hidden] { display: none; } #vpay[hidden] { display: none; }
-.tile .lock { position: absolute; left: 50%; top: 50%; translate: -50% -42%; font-size: 30px; } .tile.open .lock { display: none; }
-@media (max-height: 540px) and (orientation: landscape) { #vlock { width: 64px; height: 64px; } .tile .lock { font-size: 23px; } }
-@media (max-height: 430px) and (orientation: landscape) { #vlock { width: 48px; height: 48px; } .tile .lock { font-size: 17px; } }
+/* A locked car's card: the padlock stands in front of its name, and the price is on the car itself. */
+#vpay[hidden] { display: none; }
+.tile b { display: flex; align-items: center; gap: .2em; } .tile .lock { flex: none; font-size: 1.2em; } .tile.open .lock { display: none; }
+.tile:not(.open) em { left: 50%; top: 56%; right: auto; bottom: auto; translate: -50% -50%; padding: 0; background: none; font-size: 1.15em; white-space: nowrap; }
 /* The row of cars stops on whole cards, never on a sliced one. */
 #cars { --tile: 118px; --gap: 10px; gap: var(--gap); padding: 5px; scroll-snap-type: x mandatory; scroll-padding: 0 5px; }
 #cars .tile { width: calc((100% - (var(--n, 5) - 1) * var(--gap)) / var(--n, 5)); scroll-snap-align: start; }
@@ -257,11 +257,10 @@ body.playing:not(:has(#done:not([hidden]))):not(:has(#unlock:not([hidden]))) #pu
 @media (max-height: 430px) and (orientation: landscape) { #endless { font-size: 19px; padding-inline: 14px; } #go #play { min-width: 0; } }
 @media (max-height: 540px) and (orientation: landscape) { #elock { top: -17px; right: -8px; font-size: 12px; padding: 3px 8px 4px 5px; } #elock .ico { font-size: 14px; } }
 
-/* On the car in the garage: the padlock, and right under it the button that buys or drives it. */
-#hold { position: absolute; left: 0; top: 0; width: 0; height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; } #hold > * { flex: none; } #take { min-height: 66px; min-width: 176px; font-size: 30px; margin-bottom: -46px; } #take[hidden] { display: none; }
-@media (orientation: portrait), (max-width: 700px) { #take { min-height: 60px; margin-bottom: -62px; } } @media (orientation: portrait) { .rack { bottom: calc(var(--nav) + var(--pb) + 44px); } }
-@media (max-height: 540px) and (orientation: landscape) { #hold { gap: 6px; } #take { min-height: 52px; min-width: 150px; font-size: 25px; margin-bottom: -34px; } }
-@media (max-height: 430px) and (orientation: landscape) { #hold { gap: 4px; } #take { min-height: 42px; min-width: 122px; font-size: 20px; margin-bottom: -22px; } }
+/* Under the big car in the garage: the button that buys or drives it, or word that it is being driven. */
+#hold { position: absolute; left: 0; top: 0; width: 0; height: 0; } #hold > * { position: absolute; left: 0; translate: -50% 0; } #take { top: 12px; min-height: 60px; min-width: 176px; font-size: 30px; } #take[hidden] { display: none; } #vpay { top: 20px; height: 42px; font-size: 21px; } #gcar { bottom: 0; --h: var(--car, 200px); --w: 74vw; }
+@media (orientation: portrait) { .rack { bottom: calc(var(--nav) + var(--pb) + 44px); } }
+@media (max-height: 540px) { #take { top: 4px; min-height: 40px; min-width: 122px; font-size: 20px; } #vpay { top: 7px; height: 32px; font-size: 16px; } }
 
 /* The first lesson: what to press, big and clear, under the car. */
 #lesson { --u: 1px; position: fixed; z-index: 2; left: 50%; bottom: calc(24px + var(--pb)); translate: -50% 0; display: grid; justify-items: center; gap: calc(12 * var(--u)); pointer-events: none; animation: teach .4s .35s cubic-bezier(.2,1.5,.4,1) both; } #lesson[hidden] { display: none; } @keyframes teach { from { opacity: 0; scale: .6; } }
@@ -281,7 +280,6 @@ body.playing:not(:has(#done:not([hidden]))):not(:has(#unlock:not([hidden]))) #pu
 /* Win: the way to the next country, in one bar and one line. */
 #dtrip { display: grid; justify-items: center; gap: calc(var(--u) * 9); } .trip .way { position: relative; width: calc(var(--d) * 4.6); height: calc(var(--d) * .72); margin: 0 calc(var(--d) * -.12); display: grid; place-items: center; overflow: hidden; border: 3px solid var(--ink); background: #fff; box-shadow: 0 3px 0 var(--ink); } .trip .way em { position: absolute; inset: 0 auto 0 0; width: var(--at); background: linear-gradient(#ffffff70, #ffffff00 50%), var(--green); animation: along .6s 1.1s cubic-bezier(.2,.8,.3,1) both; } @keyframes along { from { width: var(--from); } }
 .trip .way b { position: relative; font-size: calc(var(--d) * .5); line-height: 1; color: #fff; paint-order: stroke; -webkit-text-stroke: 5px var(--ink); font-variant-numeric: tabular-nums; } .trip > .flag, .trip #dstamp, .trip .next { position: relative; z-index: 1; } .trip .next { display: flex; } .trip .open { animation: arrive .5s 1.6s cubic-bezier(.2,2,.4,1) both; }
-.note { font-size: max(15px, calc(var(--u) * 21)); line-height: 1; color: #fff; paint-order: stroke; -webkit-text-stroke: 5px var(--ink); } .note b { color: var(--yellow); }
 #route .tally { position: absolute; left: 50%; top: calc(100% + 9px); translate: -50% 0; color: #fff; paint-order: stroke; -webkit-text-stroke: 5px var(--ink); }
 @media (max-height: 420px) and (orientation: landscape) { #route .tally { left: calc(100% + 10px); top: 50%; translate: 0 -50%; font-size: 15px; } }
 /* Passport: the levels of a long stay, in rows. */
@@ -371,7 +369,7 @@ html[lang=ja] body { word-break: auto-phrase; } html[lang=zh-CN] #tips span, htm
 /* The garage: arrows either side of the big car, which always stands at the same height. */
 @media (orientation: portrait) {
   .rack { display: contents; } .rack .strip { position: absolute; left: 50%; translate: -50% 0; width: min(860px, 100% - 24px); bottom: calc(var(--nav) + var(--pb) + 44px); }
-  .rack .arrow { display: inline-flex; position: absolute; z-index: 2; top: 42%; right: 10px; translate: 0 -50%; width: 46px; min-height: 54px; } .rack .arrow.prev { right: auto; left: 10px; }
+  .rack .arrow { display: inline-flex; position: absolute; z-index: 2; top: var(--mid, 42%); right: 10px; translate: 0 -50%; width: 46px; min-height: 54px; } .rack .arrow.prev { right: auto; left: 10px; }
 }
 @media (max-height: 540px) and (orientation: portrait) { .rack .strip { bottom: calc(var(--nav) + var(--pb) + 12px); } }
 /* Long windows: the title and the button stay, what is between them scrolls, and the window ends above the tab bar. */
@@ -388,3 +386,15 @@ html[lang=ja] body { word-break: auto-phrase; } html[lang=zh-CN] #tips span, htm
 @media (max-width: 700px) and (max-height: 540px) and (orientation: landscape) { html:not([lang=en]) #help #tips { gap: 9px; } }
 @media (max-width: 400px) { #sure .btn { padding-inline: 9px; } }
 @media (max-height: 680px) and (min-width: 351px) and (orientation: portrait) { #stamps li { height: 69px; } }
+.tile:not(.open) em { font-size: 15px; filter: drop-shadow(1.5px 0 0 var(--ink)) drop-shadow(-1.5px 0 0 var(--ink)) drop-shadow(0 1.5px 0 var(--ink)) drop-shadow(0 -1.5px 0 var(--ink)); }
+@media (max-height: 430px) and (orientation: landscape) { .tile:not(.open) em { font-size: 12px; top: 60%; gap: 2px; } }
+.tile img { object-position: 50% 12%; }
+@media (max-width: 350px) { #gcar { --w: 62vw; } }
+/* The win screen on wide screens: the buttons stand clear of what was won. */
+@media (orientation: landscape) { #done .stack > .row { margin-top: calc(var(--u) * 18); } }
+@media (max-height: 540px) and (orientation: landscape) { #done .stack > .row { margin-top: calc(var(--u) * 36); } #done .stack { translate: 0 calc(var(--u) * 15); } }
+/* A new car: its title is always one line, clear of the coins, and shrinks for long languages. */
+#utitle { max-width: calc(100vw - 64px); white-space: nowrap; } #unlock #utitle > span { width: max-content; padding: .3em .7em .4em; }
+@media (orientation: portrait) { #unlock #utitle { font-size: 40px; } }
+@media (orientation: landscape) { #utitle { max-width: calc(100vw - 2 * (var(--pad) + 128px + 30px)); } }
+@media (max-height: 540px) and (orientation: portrait) { #unlock { padding-top: calc(58px + var(--pt)); } #unlock .stack { gap: 9px; } #uname2 { font-size: 32px; } }

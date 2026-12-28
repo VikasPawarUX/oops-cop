@@ -83,9 +83,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ff8a7d; }
   </section>
 
   <section id="garage" data-a="garage" hidden>
-    <header class="head"><h2 id="vname" class="big"></h2><p class="row"><b id="vpay" class="pill"></b></p></header>
     <div class="rack"><button class="btn blue arrow prev" data-go="-1" data-a="prev"></button><div id="cars" class="strip"></div><button class="btn blue arrow" data-go="1" data-a="next"></button></div>
-    <div id="hold"><svg id="vlock" role="img" data-a="locked" hidden><use href="#i-lock"/></svg><button id="take" class="btn green"></button></div>
+    <div id="hold"><div id="gcar" class="ride" role="img" hidden><img class="dark" alt=""><img class="full" alt=""><p class="pct"></p></div><b id="vpay" class="pill" data-t="driving"></b><button id="take" class="btn green"></button></div>
   </section>
 
   <section id="upgrades" aria-label="Upgrades" hidden>
@@ -109,7 +108,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ff8a7d; }
       <div id="langs" role="group" data-a="language" hidden></div>
       <button id="reset" class="btn red"><span><svg class="ico" aria-hidden="true"><use href="#i-bin"/></svg><span data-t="reset"></span></span></button>
       <div id="sure" role="group" data-a="reset" hidden><p data-t="sure"></p><p class="row"><button id="resetNo" class="btn blue"><span data-t="cancel"></span></button><button id="resetYes" class="btn red"><span data-t="resetYes"></span></button></p></div>
-      <div id="small"><div id="credit"><span data-t="credit"></span> <b>Vikas Pawar</b></div><div id="version">v1.4</div></div>
+      <div id="small"><div id="credit"><span data-t="credit"></span> <b>Vikas Pawar</b></div><div id="version">v1.5</div></div>
     </div></div>
   </section>
 
@@ -140,13 +139,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ff8a7d; }
     <ol id="dstars"></ol>
     <h2 id="dcheer" role="img"></h2>
     <p id="dtrip"></p>
-    <div id="dnew" role="group" data-a="newCar"><div id="dcar" class="ride"><img id="cdark" alt=""><img id="cfull" alt=""><i id="cline"></i><p id="cpct" role="status"></p></div></div>
+    <div id="dnew" role="group" data-a="newCar"><div id="dcar" class="ride"><img id="cdark" alt=""><img id="cfull" class="full" alt=""><i id="cline"></i><p id="cpct" class="pct" role="status"></p></div></div>
     <p class="row"><button id="dback" class="btn white square" data-a="menu"><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg></button><button id="dagain" class="btn blue square" data-a="again"><svg class="ico" aria-hidden="true"><use href="#i-retry"/></svg></button><button id="dnext" class="btn green huge"><span><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg><span id="nextLvl"></span></span></button></p>
   </div>
 </section>
 <section id="unlock" role="dialog" aria-modal="true" data-a="sale" hidden>
-  <header class="stack"><h2 class="ribbon big"><span data-t="sale"></span></h2><b id="uname2" class="big"></b></header>
-  <p class="row"><button id="ulater" class="btn blue huge"><span data-t="continue"></span></button><button id="ubuy" class="btn green huge"><span><span data-t="buy"></span> <svg class="ico" aria-hidden="true"><use href="#i-coin"/></svg><b id="uprice"></b></span></button></p>
+  <header class="stack"><h2 id="utitle" class="ribbon big"><span data-t="sale"></span></h2><b id="uname2" class="big"></b></header>
+  <p class="row"><button id="ulater" class="btn blue huge"><span><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg><span data-t="continue"></span></span></button><button id="ubuy" class="btn green huge"><span><span data-t="buy"></span> <svg class="ico" aria-hidden="true"><use href="#i-coin"/></svg><b id="uprice"></b></span></button></p>
 </section>
 <section id="arrive" role="dialog" aria-modal="true" aria-labelledby="anew" hidden>
   <i class="iris" aria-hidden="true"></i>
