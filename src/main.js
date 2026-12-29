@@ -19,11 +19,13 @@ import { characterOf } from './characters.js';
 import { load } from './places/index.js';
 import { buildSection, disposeSection, flow } from './scenery.js';
 import { themeOf, reflections, makeWeather } from './sky.js';
-import { warmUp, inkRender, smoothing } from './ink.js';
+import { warmUp, inkRender, smoothing, light as lightPicture } from './ink.js';
 import { looksFor, makePace } from './pace.js';
+import { makeSteady, chaseTo } from './steady.js';
+import { makeFit, FIT } from './light.js';
 import { rollers } from './roll.js';
 import { snug } from './snug.js';
-import { VIEW, TILT, TURN, FOV, PULL } from './view.js';
+import { VIEW, TALL, TILT, TURN, FOV, PULL, highOf } from './view.js';
 import { flag } from './flags.js';
 import { stamp } from './stamps.js';
 import * as A from './audio.js';
@@ -32,13 +34,13 @@ import { makeStage, carPictures, silhouette } from './stage.js';
 import { advance, target, buy, catchUp } from './unlocks.js';
 import { confetti, stop as sweepUp } from './confetti.js';
 import { fireworks, stop as skyClear } from './fireworks.js';
-import { trip, goals, aim, aimFree, makeUI } from './ui.js';
+import { trip, goals, makeUI } from './ui.js';
 import { t, speak, pick, city, toCountry, country, rows, letters } from './lang.js';
 import * as E from './endless.js';
 import * as L from './lesson.js';
 import { setCoins, clearCoins, throwCoins, flyCoins, money, still as noMotion } from './coins.js';
 
-const $ = (id) => document.getElementById(id), planOf = R.planOf;
+const $ = (id) => document.getElementById(id), planOf = R.planOf, loaded = (n) => window.loaded?.(n); loaded(60); // the % on the loading screen: see index.html
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touchy = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 document.body.classList.toggle('touch', touchy);
@@ -49,14 +51,14 @@ const byFinger = () => document.documentElement.classList.add('finger'); if (mat
 const KEY = 'park-it-escape', EARLIER = ['park-it-chase', 'pier-pressure']; // the parking versions of the game keep their own saves, untouched
 // progress: how much of the next car is revealed, in percent.
 // level: where the journey has got to. shells: coins to spend. lifetime: everything ever earned. stamps: countries discovered. gen: which layouts the level was made with.
-const save = { level: 1, shells: 0, lifetime: 0, stamps: [], owned: ['pip'], open: [], ride: 'pip', muted: false, music: true, daily: null, parts: {}, progress: {}, stars: {}, best: {}, endless: 0, gen: R.GEN };
+const save = { level: 1, shells: 0, lifetime: 0, stamps: [], owned: ['pip'], open: [], ride: 'pip', muted: false, music: true, daily: null, parts: {}, progress: {}, stars: {}, best: {}, endless: 0, fevers: 0, met: null, gen: R.GEN };
 // stars: which of the three are won, by level (see chase.js). best: how far the best failed try got, in metres, by level.
 const starsAt = (n) => save.stars[n] | (n < save.level ? 1 : 0);
 try {
   const mine = JSON.parse(localStorage.getItem(KEY)); if (mine && typeof mine === 'object') Object.assign(save, mine);
   else for (const k of EARLIER) { const was = JSON.parse(localStorage.getItem(k)); if (!was || typeof was !== 'object') continue; for (const q of ['shells', 'lifetime', 'owned', 'ride', 'muted', 'music']) if (was[q] !== undefined) save[q] = was[q]; break; } // cars and coins come along from the parking game
 } catch { /* start fresh */ }
-if (!(Number.isInteger(save.level) && save.level > 0)) save.level = 1; for (const q of ['stamps', 'owned', 'open']) if (!Array.isArray(save[q])) save[q] = q === 'owned' ? ['pip'] : []; if (!save.progress || typeof save.progress !== 'object') save.progress = {}; if (!save.owned.includes('pip')) save.owned.unshift('pip'); if (!save.owned.includes(save.ride)) save.ride = 'pip'; if (!save.parts || typeof save.parts !== 'object') save.parts = {}; for (const q of ['shells', 'endless']) if (!Number.isFinite(save[q])) save[q] = 0; for (const q of ['stars', 'best']) if (!save[q] || typeof save[q] !== 'object') save[q] = {}; catchUp(save); save.gen = R.GEN;
+if (!(Number.isInteger(save.level) && save.level > 0)) save.level = 1; for (const q of ['stamps', 'owned', 'open']) if (!Array.isArray(save[q])) save[q] = q === 'owned' ? ['pip'] : []; if (!save.progress || typeof save.progress !== 'object') save.progress = {}; if (!save.owned.includes('pip')) save.owned.unshift('pip'); if (!save.owned.includes(save.ride)) save.ride = 'pip'; if (!save.parts || typeof save.parts !== 'object') save.parts = {}; for (const q of ['shells', 'endless', 'fevers']) if (!Number.isFinite(save[q])) save[q] = 0; for (const q of ['stars', 'best']) if (!save[q] || typeof save[q] !== 'object') save[q] = {}; catchUp(save); save.gen = R.GEN;
 save.stamps = W.COUNTRIES.filter((_, i) => W.firstOf(i + 2) <= save.level).map((c) => c.id); // a stamp for every country finished. Worked out from the level, so it stays right even if the lengths of the countries change
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* private mode */ } };
 
@@ -66,10 +68,11 @@ speak(pick([new URLSearchParams(location.search).get('lang'), save.lang, ...(nav
 // ---------- Scene ----------
 const renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
 renderer.debug.checkShaderErrors = import.meta.env.DEV; /* asking costs a wait every time */ renderer.shadowMap.enabled = true; renderer.toneMapping = T.NeutralToneMapping; // keeps colours true and rolls off the brightest highlights
+const phone = matchMedia('(pointer: coarse)').matches, lit = makeFit(); if (phone) lightPicture(renderer); // nothing is lit or drawn that nobody sees: see light.js. Phones also keep the picture in less memory and mix the police lights into one
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(18, 1, 4, 420);
 scene.background = new T.Color(); scene.fog = new T.Fog('#fff', 60, 130);
 const hemi = new T.HemisphereLight(), sun = new T.DirectionalLight();
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.05; sun.shadow.radius = 1;
+sun.castShadow = true; sun.shadow.mapSize.set(...(phone ? FIT.map : FIT.wide)); sun.shadow.normalBias = 0.05; sun.shadow.radius = 1;
 Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52, near: 1, far: 130 });
 scene.environmentIntensity = 0.5; const stage = makeStage(renderer), weather = makeWeather(); let traffic = null; scene.add(hemi, sun, sun.target, weather.group);
 
@@ -85,7 +88,7 @@ puffM.onBeforeCompile = (h) => { h.vertexShader = h.vertexShader.replace('#inclu
 const puffs = new T.InstancedMesh(new T.PlaneGeometry(1, 1), puffM, BITS); puffs.geometry.setAttribute('fade', fade); puffs.frustumCulled = false; puffs.renderOrder = 5; puffs.setColorAt(0, tint); scene.add(puffs); bits.count = puffs.count = 1; // only the live ones are drawn
 const parts = Array.from({ length: BITS }, () => ({ life: 0 })); let partAt = 0;
 // Two real lamps ride on whichever police car is nearest, so paint, walls, road and water all catch the colour.
-const RED = '#ff2418', BLUE = '#2458ff', blues = [RED, BLUE].map((c) => new T.PointLight(c, 0, 46, 1.55)); scene.add(...blues);
+const RED = '#ff2418', BLUE = '#2458ff', blues = (phone ? ['#fff'] : [RED, BLUE]).map((c) => new T.PointLight(c, 0, 46, 1.55)), wash = [RED, BLUE].map((c) => new T.Color(c)); scene.add(...blues); // a phone mixes both colours into one lamp: the same light for half the work
 const sheen = [RED, BLUE].map((c) => { const m = M.flat(new T.MeshBasicMaterial({ color: c, map: M.lampGlow().map, transparent: true, blending: T.AdditiveBlending, depthWrite: false, fog: false, opacity: 0 }), 22, 13, 0, 0.07, 0, false); m.renderOrder = 4; m.material.color.multiplyScalar(1.8); scene.add(m); return m; }); // their long glitter on the sea, on the stretch of water the camera can see
 const beam = new T.SpotLight('#ffe2a0', 0, 26, 0.5, 0.7, 1.2); scene.add(beam, beam.target);
 
@@ -104,7 +107,7 @@ const car = { x: -R.LANE, s: 0, yaw: 0, speed: 0 }, lean = { roll: 0, pitch: 0, 
 
 // Fever, flying wrecks, rams, the finale and the best mark.
 let soul = characterOf('pip'), fire = null, heatUp = 0, flying = [], best = 0, passed = false, heli = null;
-const chargers = [], beamer = M.searchlight(), mark = M.bestMark(), warn = M.flat(new T.MeshBasicMaterial({ color: '#ff2a3c', transparent: true, depthWrite: false, opacity: 0 }), 3.1, 12, 0, 0.055, 0, false); warn.renderOrder = 2; const landing = M.landing(), rocket = M.rocket(), sling = M.sling(), flyover = () => run?.finale === 'searchlight' || run?.finale === 'airdrop'; let tick2 = 0; for (const m of [beamer, mark, warn, landing, rocket, sling]) { m.visible = false; scene.add(m); }
+const chargers = [], beamer = M.searchlight(), mark = M.bestMark(), warn = M.flat(new T.MeshBasicMaterial({ color: '#ff2a3c', transparent: true, depthWrite: false, opacity: 0 }), 3.1, 12, 0, 0.055, 0, false); warn.renderOrder = 2; const landing = M.landing(), rocket = M.rocket(), sling = M.sling(), trail = M.path(), flyover = () => run?.finale === 'searchlight' || run?.finale === 'airdrop'; let tick2 = 0; for (const m of [beamer, mark, warn, landing, rocket, sling, trail]) { m.visible = false; scene.add(m); }
 
 // ---------- Places ----------
 // Scenery files arrive when needed. Losing the connection only means waiting: it keeps asking.
@@ -133,7 +136,7 @@ async function travel(n, then) {
 }
 function clearRoad() {
   run = null; tread[0] = tread[1] = null; dummy.scale.setScalar(0); dummy.updateMatrix(); for (let i = 0; i < SKIDS; i++) skids.setMatrixAt(i, dummy.matrix); skids.instanceMatrix.clearUpdateRanges(); skids.instanceMatrix.addUpdateRange(0, SKIDS * 16); skids.instanceMatrix.needsUpdate = true;
-  flying = []; heatUp = 0; A.hurry(false); document.body.classList.remove('hot', 'ebb'); for (const m of [beamer, mark, warn, landing, rocket, sling, ...chargers]) m.visible = false; $('seen').hidden = true; if (heli) heli.visible = false;
+  flying = []; heatUp = 0; A.hurry(false); document.body.classList.remove('hot', 'ebb'); for (const m of [beamer, mark, warn, landing, rocket, sling, trail, ...chargers]) m.visible = false; $('seen').hidden = true; if (heli) heli.visible = false;
   for (const list of Object.values(props)) for (const m of list) m.visible = false; coinage.count = reds.count = 0; traffic?.set([]); signals.count = 0;
 }
 function setHero(v) { if (hero) scene.remove(hero); hero = M.vehicle(v.id, v.paint); hero.rotation.order = 'YXZ'; scene.add(hero); soul = characterOf(v.id); fire = M.flames(soul.fever.flames); fire.visible = false; hero.add(fire); document.documentElement.style.setProperty('--fire-out', soul.fever.flames[0]); document.documentElement.style.setProperty('--fire', soul.fever.flames[1]); tread[0] = tread[1] = null; }
@@ -142,11 +145,11 @@ function setHero(v) { if (hero) scene.remove(hero); hero = M.vehicle(v.id, v.pai
 let laid = '', reveal = false; // reveal: a newly unlocked car is on the stage
 const world = (n) => `${n} ${save.ride}`, onRoad = () => state !== 'menu' && !reveal; // every menu screen is in the workshop
 function showMenu() {
-  endless = false; state = 'menu'; paused = false; dropCrash(); dropCop(); laid = ''; reveal = false; sweep(); taught = false; endLesson(); for (const id of ['card', 'done', 'unlock', 'hud', 'aim', 'arrive']) $(id).hidden = true; document.body.classList.remove('playing'); hush(); setCoins(save.shells); ui.show('home');
+  endless = false; state = 'menu'; paused = false; dropCrash(); dropCop(); laid = ''; reveal = false; sweep(); endLesson(); for (const id of ['card', 'done', 'unlock', 'hud', 'arrive']) $(id).hidden = true; document.body.classList.remove('playing'); hush(); setCoins(save.shells); ui.show('home');
 }
 function wait(n) { if (laid === world(n)) return; setUp(n); laid = world(n); }
 // Back to the very beginning. Only the sound settings stay.
-function startOver() { moved = false; Object.assign(save, { level: 1, shells: 0, lifetime: 0, stamps: [], owned: ['pip'], open: [], ride: 'pip', daily: null, parts: {}, progress: {}, stars: {}, best: {}, endless: 0 }); taps = 0; store(); travel(1, showMenu); }
+function startOver() { moved = false; Object.assign(save, { level: 1, shells: 0, lifetime: 0, stamps: [], owned: ['pip'], open: [], ride: 'pip', daily: null, parts: {}, progress: {}, stars: {}, best: {}, endless: 0, fevers: 0, met: null }); taps = 0; store(); travel(1, showMenu); }
 // The endless road: in any country already driven through. The next stretches are laid out by a worker; without one, the game does it itself.
 let endless = false, layer, asked = 0;
 function goEndless() { if (moving) return; const n = 1 + Math.floor(Math.random() * (save.level - 1)), go = () => { endless = true; laid = ''; travel(n, () => start(n)); }; if (runs) Poki.adBreak(A.quiet, go); else go(); }
@@ -178,28 +181,32 @@ function prime() {
 function setUp(n) {
   level = n; plan = { ...planOf(n) }; ride = M.VEHICLES.find((v) => v.id === save.ride) || M.VEHICLES[0]; paused = false; laid = ''; dropCop(); dropCrash(); clearRoad();
   camS = section = 0; snap = true; dressPlace(); lay(); run = endless ? E.newEndless(1 + Math.floor(Math.random() * 1e6)) : R.newRun(n); if (endless) { plan.goal = Infinity; plan.v = run.cfg.v; dressed = run.endless.made; part = run.part; miles = 0; } heliOut = 9; dress();
-  finish.position.z = endless ? 1e4 : -(plan.goal + 2); Object.assign(car, { x: run.x, s: 0, yaw: 0, speed: 0 }); lean.roll = lean.pitch = lean.nose = thud = haul0 = slowmo = breath = blow = beatAt = 0; hunted = false; hairAt = -9; zoom = 1; winds.visible = false; gust.forEach((g) => { g.s = -99; }); A.build(0); for (const k in body) body[k] = 0; setHero(ride); hero.position.set(car.x, 0, 0); kerbs.at = null; drawTraffic(); prime();
-  best = (endless ? save.endless : save.best[n]) || 0; passed = false; mark.visible = best > 80; mark.position.z = -best;
+  finish.position.z = endless ? 1e4 : -(plan.goal + 2); Object.assign(car, { x: run.x, s: 0, yaw: 0, speed: 0 }); lean.roll = lean.pitch = lean.nose = thud = haul0 = slowmo = breath = beatAt = 0; hunted = false; hairAt = -9; zoom = 1; A.build(0); for (const k in body) body[k] = 0; setHero(ride); hero.position.set(car.x, 0, 0); kerbs.at = null; drawTraffic(); prime();
+  best = (endless ? save.endless : Math.min(save.best[n] || 0, plan.goal - 1)) || 0; /* some levels are shorter than they once were */ passed = false; mark.visible = best > 80; mark.position.z = -best;
 }
 const big = () => run.finale === 'truck'; let told = false; // told: whether the big chase has been announced
 let runs = 0; // no ad before the very first drive
 function toRoad() { runs++; reveal = false; sweep(); $('unlock').hidden = true; clearCoins(); setCoins(save.shells); $('menu').hidden = $('card').hidden = $('done').hidden = $('arrive').hidden = true; $('hud').hidden = false; document.body.classList.add('playing'); hush(); drawPlace(); }
 function start(n) {
   wait(n); laid = ''; toRoad(); state = 'drive'; clock = knock = 0; glide = 1; cop = { model: big() ? M.policeTruck() : M.patrol(), x: car.x, s: -run.gap, lean: 0, mates: C.CHASE.crowd.slice(1).map((from, i) => { const m = M.patrol(); m.userData.dim(0.25); m.visible = false; scene.add(m); return { m, from, x: i ? R.LANE : -R.LANE, rel: -26, back: 5.6 + i * 5.2 }; }) }; cop.model.userData.dim(0.35); scene.add(cop.model); placeCop(); told = false; A.play('start'); A.horn(soul.horn);
-  if (level === L.LESSON.level && !endless && !taught) teach(); else showAim();
+  endLesson(); tutor = L.newCoach(save.met || (save.level > 9 ? L.COACH : {})); /* whoever is well past them has met them already */ if (level === L.LESSON.level && !endless) teach(); else { showAim(); if (level === L.LESSON.again && !endless) guided = L.newGuide(true); } // from level 3 on there is no pointer at all
 }
-function showAim() {
-  $('hud').classList.remove('late'); $('aim').hidden = true; $('aim').innerHTML = endless ? aimFree(best) : aim(plan.goal, starsAt(level), task); void $('aim').offsetWidth; $('aim').hidden = false; fit($('aim').firstElementChild); $('hud').classList.add('late'); // the bars wait until the objective has gone
-}
-// The first lesson: slow motion and a picture of what to press, until the player has changed lane. Then the level goes on as any other.
-let lesson = null, taught = false; // taught: it is not shown again on another try
-function teach() {
-  lesson = L.newLesson(run.lane); $('aim').hidden = true; document.body.classList.add('learning'); const b = $('lesson'); b.className = ''; b.hidden = false; fit(b.firstElementChild);
-}
-function endLesson() { lesson = null; $('lesson').hidden = true; document.body.classList.remove('learning'); }
+// A level opens without a word: getting away is always the aim, and the two extra goals are ticked off under the bar.
+const showAim = () => { if (endless) say(t('free'), 'best'); };
+// Level 1: a pointer taps on the screen every time it is time to change lane, and the game waits for it at first. No words at all.
+let guided = null, tutor = null, told1 = false; // told1: whether the level has been opened, after the first change
+function teach() { guided = L.newGuide(); told1 = false; document.body.classList.add('learning'); }
+function endLesson() { guided = tutor = null; $('lesson').hidden = true; document.body.classList.remove('learning'); }
 function learn(dt) {
-  const k = L.pace(lesson, run, dt); if (!lesson.done && L.switched(lesson, run)) { lesson.done = taught = true; $('lesson').classList.add('bye'); document.body.classList.remove('learning'); A.play('good'); showAim(); }
-  if (L.over(lesson)) endLesson(); return k;
+  const was = guided.lesson?.done, k = L.guide(guided, run, dt); if (guided.lesson?.done && !was) { A.play('good'); if (!told1) { told1 = true; document.body.classList.remove('learning'); showAim(); } } return k;
+}
+function drawPointer() { const g = guided || tutor, b = $('lesson'), on = !!g && state === 'drive' && g.to !== null; if (b.hidden === on) b.hidden = !on; $('say').classList.toggle('hold', tutor?.on === 'ram' && state === 'drive' && performance.now() - saidAt > 600); } // the words stay for as long as the lesson does
+// Later on, the first police from behind and the first ramps are met in slow motion (see coach). They only count once the player has come through.
+const slowed = (dt) => (guided ? learn(dt) : tutor ? L.coach(tutor, run, dt) : 1), learnt = () => { if (!tutor) return; const { ram, ramp } = tutor; if (save.met?.ram === ram && save.met?.ramp === ramp) return; save.met = { ram, ramp }; store(); };
+// The lane to be in for a ramp lights up, from the car to the foot of it.
+function drawPath(dt) {
+  const e = tutor?.what, on = state === 'drive' && tutor?.on === 'ramp' && e.type === 'ramp' && !run.hot; trail.material.opacity += ((on ? 0.8 : 0) - trail.material.opacity) * (1 - Math.exp(-dt * 7)); trail.visible = trail.material.opacity > 0.02 && !!e && e.type === 'ramp'; if (!trail.visible) return;
+  const foot = e.m - e.l, from = Math.min(foot - 0.5, run.D - 1), long = foot - from; trail.position.set(R.xOf(e.lane), 0.05, -(from + foot) / 2); trail.scale.z = long; trail.material.map.repeat.y = long / 7; trail.material.map.offset.y = calm ? 0 : -(performance.now() / 900) % 1;
 }
 const begin = (n) => { laid = ''; start(n); }; // the same level again, laid out exactly as before
 
@@ -213,7 +220,7 @@ function parked(i, side) {
 const placeOf = (e) => (e.toss ? e.toss.s : e.free ? e.free.s : R.along(e, run.D)), sideOf = (e) => (e.toss ? e.toss.x : e.free ? e.free.x : R.across(e, run.D, plan.v)) + e.jolt;
 // Everything else on the road comes from small pools, drawn again wherever it is needed next.
 const stock = (n, make) => Array.from({ length: n }, () => { const m = make(); m.visible = false; scene.add(m); return m; });
-const props = { works: stock(8, M.worksite), ramp: stock(3, M.ramp), boost: stock(3, M.boost), cargo: stock(4, M.crate), container: stock(2, M.container), police: stock(6, () => { const m = M.patrol(); m.userData.dim(0.3); return m; }), rollers: stock(7, () => { const m = M.patrol(); m.userData.dim(0.22); return m; }) }, used = {};
+const props = { works: stock(8, M.worksite), ramp: stock(3, M.ramp), boost: stock(3, M.boost), cargo: stock(6, M.crate), container: stock(2, M.container), police: stock(6, () => { const m = M.patrol(); m.userData.dim(0.3); return m; }), rollers: stock(7, () => { const m = M.patrol(); m.userData.dim(0.22); return m; }) }, used = {};
 const coinage = M.coins(60); scene.add(coinage);
 // Lamps have a solid middle, so that they show in bright sun as well as at night.
 const lamps = (inner, outer) => new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, map: M.paint(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, inner); r.addColorStop(0.3, outer); r.addColorStop(0.46, outer + 'aa'); r.addColorStop(1, outer + '00'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }) }), 24);
@@ -221,16 +228,23 @@ const signals = lamps('#fff0b0', '#ff9a00'); signals.frustumCulled = false; sign
 const reds = lamps('#ffd0c0', '#ff1a08'); reds.frustumCulled = false; reds.renderOrder = 5; scene.add(reds);
 const paceNow = (e) => (e.r0 === undefined ? e.r : (R.along(e, run.D + 0.2) - R.along(e, run.D)) * 5); // speed right now, as a share of the player's
 const finish = M.flat(new T.MeshLambertMaterial({ transparent: true, depthWrite: false, map: M.paint(256, 96, (g) => { for (let y = 0; y < 3; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? '#f6f4ee' : '#23263a'; g.fillRect(x * 32, y * 32, 32, 32); } }) }), 8.4, 3.2, 0, 0.034, 0); finish.renderOrder = 1; scene.add(finish);
+// Coins keep the picture calm: they swing gently, all together, always showing their round face, grow into view one short row at a time, and make way for any vehicle that comes over them.
+const COIN = { size: 0.86, far: 38, near: 28 }; // how big; how many metres ahead they start to show, and from where they are at full size
+let coinTurn = 0;
+function coinSize(q) {
+  let k = 1 - T.MathUtils.smoothstep(q.m - run.D, COIN.near, COIN.far); if (!q.y) for (const e of run.list) { if (e.type === 'boost' || e.type === 'ramp' || e.toss || Math.abs(e.m - run.D) > 160) continue; const off = Math.abs(placeOf(e) - q.m) - e.l; if (off < 2.4 && Math.abs(sideOf(e) - q.x) < e.w + 0.75) k *= T.MathUtils.smoothstep(off, 0.7, 2.4); } return k * COIN.size;
+}
 function drawTraffic() {
+  coinTurn = T.MathUtils.degToRad(cam.aspect < 1 ? TURN.tall : TURN.wide) + (calm ? 0 : 0.65 * Math.sin(clock * 3));
   if (!run || !traffic) return; const at = Math.floor(camS / SLOT); if (kerbs.at !== at) { kerbs.at = at; kerbs.list = []; for (let i = at - 5; i < at + 14; i++) kerbs.list.push(parked(i, -1), parked(i, 1));
     for (const e of run.list) if (e.kerb) { const from = R.along(e, e.db - 20), side = e.lane ? 1 : -1; for (const q of kerbs.list) if (Math.sign(q.x) === side && q.s > from - 5.6 && q.s < from + 13) q.car = null; } } // room for the ones about to pull out
-  shown.length = 0; shown.push(...kerbs.list); let b = 0, z = 0, c = 0; for (const k in props) used[k] = 0; const D = run.D, v = plan.v, blink = calm || (clock * 2.6) % 1 < 0.55; M.boostGlow().opacity = calm ? 0.95 : 0.75 + 0.25 * Math.sin(clock * 12);
+  shown.length = 0; for (const q of kerbs.list) if (q.s > lit.seen.from && q.s < lit.seen.to) shown.push(q); let b = 0, z = 0, c = 0; for (const k in props) used[k] = 0; const D = run.D, v = plan.v, blink = calm || (clock * 2.6) % 1 < 0.55; M.boostGlow().opacity = calm ? 0.95 : 0.75 + 0.25 * Math.sin(clock * 12);
   const glow = (mesh, n, x, y, s, size) => { if (n > 23) return n; dummy.position.set(x, y, -s); dummy.rotation.set(0.7, 0, 0); dummy.scale.setScalar(size); dummy.updateMatrix(); mesh.setMatrixAt(n, dummy.matrix); return n + 1; };
   for (let i = 0; i < run.list.length; i++) {
-    const e = run.list[i], s = placeOf(e); if (s < camS - 30 || s > camS + 88) continue; const x = sideOf(e);
+    const e = run.list[i], s = placeOf(e.off > D ? run.list[i + e.truck] : e); if (s < camS - 30 || s > camS + 88 || s < lit.seen.from - 4 || s > lit.seen.to + 4) continue; const x = sideOf(e);
     if (props[e.type]) {
       const m = props[e.type][used[e.type]++]; if (!m) continue; m.visible = true; m.position.set(x, 0, -s); m.rotation.set(0, 0, 0); if (e.toss) { m.position.y = e.toss.y; m.rotation.set(e.toss.roll * 0.6, -e.toss.yaw, e.toss.roll); continue; }
-      if (e.type === 'police') { m.rotation.y = e.lane ? 1.95 : 1.2; m.userData.flash(calm ? !!e.lane : (clock * 1.7 + e.lane * 0.5) % 1 < 0.5); } else if (e.type === 'cargo') haul(m, e, run.list[i + 1]); continue;
+      if (e.type === 'police') { m.rotation.y = e.lane ? 1.95 : 1.2; m.userData.flash(calm ? !!e.lane : (clock * 1.7 + e.lane * 0.5) % 1 < 0.5); } else if (e.type === 'cargo') haul(m, e, run.list[i + e.truck]); continue;
     }
     if (e.cop && used.rollers < props.rollers.length) { const m = props.rollers[used.rollers++], o = e.toss; m.visible = true; m.position.set(x, o ? o.y : 0, -s); m.rotation.set(o ? o.roll * 0.6 : 0, -(o ? o.yaw : e.free ? e.free.yaw : 0), o ? o.roll : 0); m.userData.flash(calm ? !!e.lane : (clock * 1.7 + e.id * 0.37) % 1 < 0.5); continue; } // one of the police cars ahead
     const q = e.show.car, turning = e.cs === undefined || e.free ? 0 : Math.atan2(R.across(e, D + 1) - R.across(e, D), Math.max(0.35, paceNow(e))); q.x = x + (cop && !e.free ? Math.sign(x) * 0.95 * T.MathUtils.smoothstep(D - s, 4.5, 9) : 0); q.s = s; q.y = e.toss?.y || 0; q.roll = e.toss?.roll || 0; if (e.toss) { q.x = x; q.yaw = e.toss.yaw; shown.push(e.show); continue; } q.yaw = e.free ? e.free.yaw : turning * 0.8 + e.jolt * 0.12; shown.push(e.show); if (e.free) continue;
@@ -239,15 +253,22 @@ function drawTraffic() {
     if (e.r0 && D > e.db - 0.4 * v) for (const f of [-1, 1]) z = glow(reds, z, x + f * 0.62, 0.95, s - e.l * 1.02, 2);
   }
   for (const k in props) for (let i = used[k]; i < props[k].length; i++) props[k][i].visible = false;
-  for (let i = run.coinAt; i < run.coins.length && c < 60; i++) { const q = run.coins[i]; if (q.m > camS + 80) break; if (q.got) continue; dummy.position.set(q.x, 0.95 + q.y, -q.m); dummy.rotation.set(0, calm ? 0.6 : clock * 4.2 - q.m * 0.25, 0); dummy.scale.setScalar(1); dummy.updateMatrix(); coinage.setMatrixAt(c++, dummy.matrix); }
+  for (let i = run.coinAt; i < run.coins.length && c < 60; i++) { const q = run.coins[i]; if (q.m > D + COIN.far) break; if (q.got) continue; const k = coinSize(q); if (k < 0.05) continue; dummy.position.set(q.x, 0.8 + q.y, -q.m); dummy.rotation.set(0, coinTurn, 0); dummy.scale.setScalar(k); dummy.updateMatrix(); coinage.setMatrixAt(c++, dummy.matrix); }
   coinage.count = c; signals.count = b; reds.count = z; coinage.instanceMatrix.needsUpdate = signals.instanceMatrix.needsUpdate = reds.instanceMatrix.needsUpdate = true; traffic.set(shown);
 }
-// A crate on a truck's roof: it rocks, slides off the back, and lands well ahead of the player.
+// A crate on an open truck: it rocks loose, goes over the tail, hits the road at the truck's speed, and bounces and slides until it lies still.
 function haul(m, e, truck) {
-  const D = run.D, v = plan.v, off = e.drop - R.FALL * v; if (D >= e.drop) { const u = (D - e.drop) / v; m.position.y = calm ? 0 : Math.abs(Math.sin(u * 13)) * 0.5 * Math.exp(-u * 7); m.rotation.y = 0.35; return; }
-  if (e.free) { m.visible = false; return; } const x = R.across(truck, D), roof = traffic.roof, rock = calm ? 0 : T.MathUtils.smoothstep(D, off - 1.6 * v, off);
-  if (D < off) { m.position.set(x + Math.sin(clock * 17) * 0.1 * rock, roof, -(R.along(truck, D) - 0.7)); m.rotation.z = Math.sin(clock * 17) * 0.13 * rock; return; }
-  const u = (D - off) / (e.drop - off), from = R.along(truck, off) - 0.7; m.position.set(x, roof * (1 - u * u) + Math.sin(u * Math.PI) * 0.7, -(from + (e.m - from) * u)); m.rotation.set(-u * 6.28, 0.35 * u, 0);
+  const D = run.D, v = plan.v, p = R.SPILL, u = (D - e.off) / v, turn = (e.nth ? -0.42 : 0.3) * (e.lane ? 1 : -1), aside = (e.nth ? 0.16 : -0.1), bed = p.bed[e.nth || 0];
+  if (u < 0) { const x = sideOf(truck), rock = calm ? 0 : T.MathUtils.smoothstep(u, -1.5, -0.2), w = Math.sin(clock * 16 + (e.nth || 0) * 2) * rock; m.position.set(x + w * 0.09, M.BED + Math.abs(w) * 0.05, -(placeOf(truck) - bed)); m.rotation.set(0, turn * 0.25 * rock, w * 0.12); return; }
+  if (D >= e.drop) { m.position.x += aside; m.rotation.y = turn; return; }
+  const from = e.m - R.spillRun(v), go = p.quick * v, k = Math.min(1, u / p.fall), t = Math.min(Math.max(0, u - p.fall), p.slide), hop = t / p.slide, x = R.xOf(e.lane) + aside * Math.min(1, u / (p.fall + p.slide));
+  const s = from + go * (Math.min(u, p.fall) + t - (t * t) / (2 * p.slide)), y = k < 1 ? M.BED * (1 - k * k) + Math.sin(k * Math.PI) * 0.5 : calm ? 0 : hop < 0.56 ? Math.sin((hop / 0.56) * Math.PI) * 0.62 : hop < 1 ? Math.sin(((hop - 0.56) / 0.44) * Math.PI) * 0.17 : 0; // two bounces, the second much smaller
+  m.position.set(x, y, -s); const roll = calm ? 1 : k < 1 ? 0.55 * k * k : 0.55 + 0.45 * Math.min(1, hop / 0.56); m.rotation.set(-roll * Math.PI, turn * Math.min(1, u / (p.fall + p.slide)), k < 1 || hop >= 1 ? 0 : Math.sin(hop * 9) * 0.12 * (1 - hop)); if (roll > 0) m.position.y += 0.62 * (1 - Math.cos(roll * Math.PI)); m.position.z += 0.62 * Math.sin(roll * Math.PI); // turns over about its middle, not its foot
+  if (e.free) { m.position.y = 0; m.rotation.set(0, turn, 0); } // everything has stopped: it is not left hanging in the air
+}
+// It hits the road: a knock of wood, dust and a few splinters.
+function spilled(e) {
+  const s = e.m - R.spillRun(plan.v) + R.SPILL.quick * plan.v * R.SPILL.fall, x = R.xOf(e.lane); A.play('box', e.nth); emit(9, { x, y: 0.25, z: -s, out: 2.6, up: 1.1, g: -1, life: 0.55, size: 0.5, grow: true, color: '#e9dcc6' }); if (!calm) emit(5, { x, y: 0.5, z: -s, out: 2.4, up: 3.2, g: -11, life: 0.6, size: 0.16, color: '#c98a45' });
 }
 
 // ---------- Police ----------
@@ -257,13 +278,7 @@ let breath = 0, beatAt = 0, hunted = false, hairAt = -9, zoom = 1;
 function pressure(dt) {
   const want = state === 'drive' && !run.hot ? Math.max(T.MathUtils.clamp((9 - run.gap) / 4, 0, 1), run.sprint * 0.55) : 0; breath += (want - breath) * (1 - Math.exp(-dt * 6)); if (state !== 'drive') { hunted = false; return; }
   beatAt -= dt; if (breath > 0.12 && beatAt <= 0) { A.play('heart', 0.4 + 0.6 * breath); beatAt = 0.95 - 0.5 * breath; }
-  if (run.gap < 7.5) hunted = true; else if (hunted && run.gap > 12.5) { hunted = false; if (!run.sprinting) { say(t('sShook'), 'best'); A.play('good'); } }
-}
-// Streaks of wind down both sides of the road. They stand still in the air, and the car rushes past them.
-const WINDS = 30, winds = new T.InstancedMesh(new T.BoxGeometry(0.075, 0.075, 1), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, fog: false }), WINDS), gust = Array.from({ length: WINDS }, () => ({ s: -99, x: 0, y: 0, l: 0 })); winds.frustumCulled = false; winds.visible = false; winds.renderOrder = 7; scene.add(winds); let blow = 0;
-function wind(dt) {
-  const fast = state === 'drive' ? car.speed / plan.v : 0, want = calm || state !== 'drive' ? 0 : T.MathUtils.clamp((fast - 0.99) * 4, 0, 0.6) + 0.25 * run.sprint + (run.hot ? 0.2 : 0); blow += (Math.min(1, want) - blow) * (1 - Math.exp(-dt * 5)); winds.visible = blow > 0.03; if (!winds.visible) return;
-  winds.material.opacity = blow * 0.8; gust.forEach((g, i) => { if (g.s < camS - 18 || g.s > camS + 75) { const side = i % 2 ? 1 : -1; Object.assign(g, { s: g.s < -50 || g.s > camS + 75 ? camS - 15 + Math.random() * 70 : camS + 45 + Math.random() * 25, x: side * (4.4 + Math.random() * 7), y: 0.6 + Math.random() * 3.4, l: 3 + Math.random() * 6 }); } dummy.position.set(g.x, g.y, -g.s); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, g.l * (0.5 + blow)); dummy.updateMatrix(); winds.setMatrixAt(i, dummy.matrix); }); winds.instanceMatrix.needsUpdate = true;
+  if (run.gap < 7.5) hunted = true; else if (hunted && run.gap > 12.5) { hunted = false; if (!run.sprinting && (endless || level > C.CALM)) { say(t('sShook'), 'best'); A.play('good'); } }
 }
 function placeCop() { cop.model.position.set(cop.x, cop.y || 0, -cop.s); cop.model.rotation.set(cop.nose || 0, -(cop.lean || 0), 0); }
 // The patrol car follows the player's line, and weaves around whatever the player has just passed.
@@ -287,7 +302,7 @@ function tumble() {
   for (const o of flying) {
     if (o.left <= 0) continue; o.left -= STEP; o.vy -= 24 * STEP; o.x += o.vx * STEP; o.y += o.vy * STEP; o.s += o.vs * STEP; o.yaw += o.w * STEP; o.roll += o.wr * STEP;
     if (o.y < 0) { o.y = 0; if (o.vy < -3) { o.vy *= -0.38; o.vx *= 0.75; } else { o.vy = 0; const k = Math.exp(-STEP * 4); o.vs *= k; o.w *= k; o.vx *= k; } o.wr *= 0.6; if (!o.vy) o.roll += (Math.round(o.roll / 6.283) * 6.283 - o.roll) * STEP * 9; } if (Math.abs(o.x) > 9.5) o.vx *= -0.3;
-    if (Math.random() < 0.06) emit(1, { x: o.x, y: o.y + 0.7, z: -o.s, out: 0.6, up: 1.4, g: 0, life: 0.9, size: 0.34, grow: true, color: '#ffffff' });
+    if (odds(0.06)) emit(1, { x: o.x, y: o.y + 0.7, z: -o.s, out: 0.6, up: 1.4, g: 0, life: 0.9, size: 0.34, grow: true, color: '#ffffff' });
   }
 }
 function wreckBits(o, n) { emit(n, { x: o.x, y: 0.9, z: -o.s, out: 7, up: 7, g: -18, life: 0.8, size: 0.13, vz: -car.speed * 0.8, color: ['#ffffff', '#ffd23f', '#5a6078', ...soul.fever.bits] }); emit(4, { x: o.x, y: 0.7, z: -o.s, out: 2, up: 1.6, g: 0, life: 0.7, size: 0.5, grow: true, vz: -car.speed * 0.6, color: '#ffffff' }); }
@@ -296,16 +311,17 @@ function thrills() {
   const D = run.D, v = plan.v; for (const e of run.list) if (e.flung && !e.toss) { e.toss = toss({ x: R.across(e, D), s: R.along(e, D), yaw: 0 }, e.flung); e.jolt = 0; wreckBits(e.toss, e.flung === 'smash' ? 16 : 20); }
   // Rams: heard and seen in the lane they are coming up.
   for (const q of run.rams) {
-    if (q.off) continue; if (!q.told && q.aimed && D > q.at - 1.5 * v) { q.told = true; A.play('ram'); if (level < 9 && !run.hot) say(t('sBehind'), 'warn'); }
+    if (q.off) continue; if (!q.told && q.aimed && D > q.at - 1.5 * v) { q.told = true; A.play('ram'); if (tutor && tutor.ram < L.COACH.ram && !run.hot) say(t('sBehind'), 'warn'); } // said only while it is new
     if (q.done && !q.toss) q.toss = toss({ x: q.x ?? R.xOf(q.lane), s: D + C.ramAt(q, D, v), yaw: 0 }, !q.struck ? 'cop' : run.hot ? 'smash' : 'hurt'); if (q.toss && !q.hurt) { q.hurt = true; wreckBits(q.toss, 14); }
   }
   // Best try so far.
   if (mark.visible && !passed && D > best) { passed = true; say(t('sBest'), 'best'); A.play('good'); }
   // The searchlight's meter ticks faster and higher as it fills.
   if (run.lit) { tick2 -= STEP; if (tick2 <= 0) { const k = run.beam.meter; tick2 = 0.26 - 0.19 * k; A.play('seen', k); } } else tick2 = 0;
+  for (const e of run.list) if (e.type === 'cargo' && !e.spilt && D >= e.off + R.SPILL.fall * v) { e.spilt = true; if (D < e.m) spilled(e); }
   for (const q of run.drops) if (!q.thunk && D >= q.m) { q.thunk = true; if (run.hot && q.hit) { q.toss = toss({ x: R.xOf(q.lane), s: q.m, yaw: 0 }, 'smash'); wreckBits(q.toss, 24); } else thump(R.xOf(q.lane), q.m); }
   if (run.finale && !told && D > flyIn()) { told = true; say(t({ searchlight: 'sLight', airdrop: 'sAir', truck: 'sTruck', roadblock: 'sBlock' }[run.finale]), 'warn'); A.play('ram'); }
-  heatUp += ((run.hot ? 1 : 0) - heatUp) * STEP * (run.hot ? 14 : 7); const wild = run.hot > 0, rate = calm ? 0 : wild ? 0.55 : 0.2; if (Math.random() < rate) { const c = wild ? soul.fever.bits : soul.trail.colors; emit(1, { x: car.x + (Math.random() - 0.5) * 1.3, y: 0.5 + run.y, z: -car.s + 2.1, out: 0.5, up: wild ? 2.4 : soul.trail.up || 0.8, g: wild ? 0 : -2, life: wild ? 0.55 : 0.5, size: (wild ? 1.5 : 1.15) * soul.trail.size, vz: -car.speed * (wild ? 0.25 : 0.42), color: c[Math.floor(Math.random() * c.length)] }); }
+  heatUp += ((run.hot ? 1 : 0) - heatUp) * STEP * (run.hot ? 14 : 7); const wild = run.hot > 0, rate = calm ? 0 : wild ? 0.55 : 0.2; if (odds(rate)) { const c = wild ? soul.fever.bits : soul.trail.colors; emit(1, { x: car.x + (Math.random() - 0.5) * 1.3, y: 0.5 + run.y, z: -car.s + 2.1, out: 0.5, up: wild ? 2.4 : soul.trail.up || 0.8, g: wild ? 0 : -2, life: wild ? 0.55 : 0.5, size: (wild ? 1.5 : 1.15) * soul.trail.size, vz: -car.speed * (wild ? 0.25 : 0.42), color: c[Math.floor(Math.random() * c.length)] }); }
 }
 const flyIn = () => (run.finale === 'searchlight' ? run.beam?.from ?? plan.goal * C.CHASE.light.from : run.finale === 'airdrop' && run.drops.length ? run.drops[0].lock - 1.8 * plan.v : (run.part?.from || 0) + plan.v * 1.3); // when the big chase shows itself
 let heliOut = 9; // seconds since the helicopter gave up, in an endless run
@@ -339,11 +355,11 @@ function drawThrills(dt) {
   if (fire) { fire.visible = heatUp > 0.03; if (fire.visible) { const last = run?.hot && run.hot < 1 ? 0.75 + 0.25 * Math.sin(clock * 30) : 1; fire.userData.burn(M.wind.value, heatUp * last); } }
   let n = 0, danger = 0; if (run && state !== 'menu') { const D = run.D, v = plan.v, truck = big();
     for (const q of run.rams) {
-      const o = q.toss; if (q.off || !q.aimed) continue; q.in = Math.min(1, (q.in || 0) + 0.02); if (!o && (D < q.at - 1.9 * v || D > q.end + v) || o && o.s < camS - 32) continue; const m = chargerFor(n++), s = o ? o.s : D + C.ramAt(q, D, v) - 16 * (1 - q.in) ** 2, near = T.MathUtils.smoothstep(s - D, -11.5, -5.5); if (!o) q.x = R.xOf(q.lane) * near; m.userData.set(truck); m.visible = true; m.position.set(o ? o.x : q.x, o ? o.y : 0, -s); m.rotation.set(o ? o.roll * 0.6 : 0, o ? -o.yaw : 0, o ? o.roll : 0); m.userData.flash(calm || (clock * 4) % 1 < 0.5);
+      const o = q.toss; if (q.off || !q.aimed) continue; q.in = Math.min(1, (q.in || 0) + dt * 1.2); if (!o && (D < q.at - 1.9 * v || D > q.end + v) || o && o.s < camS - 32) continue; const m = chargerFor(n++), s = o ? o.s : D + C.ramAt(q, D, v) - 16 * (1 - q.in) ** 2, near = T.MathUtils.smoothstep(s - D, -11.5, -5.5); if (!o) q.x = R.xOf(q.lane) * near; m.userData.set(truck); m.visible = true; m.position.set(o ? o.x : q.x, o ? o.y : 0, -s); m.rotation.set(o ? o.roll * 0.6 : 0, o ? -o.yaw : 0, o ? o.roll : 0); m.userData.flash(calm || (clock * 4) % 1 < 0.5);
       if (!o && !run.hot && state === 'drive') { danger = T.MathUtils.smoothstep(D, q.at - 1.3 * v, q.at - 0.8 * v); warn.position.set(R.xOf(q.lane), 0.055, -(D - 4.5)); }
     } }
   for (let i = n; i < chargers.length; i++) chargers[i].visible = false; warn.visible = danger > 0.02; warn.material.opacity = danger * (calm ? 0.35 : 0.24 + 0.2 * Math.sin(clock * 22));
-  const flies = !!run && flyover() && ['drive', 'won', 'busted', 'over'].includes(state), light = run?.beam; beamer.visible = flies && !!light; if (heli) heli.visible = flies; A.rotor(flies && ['drive', 'busted'].includes(state) ? 0.7 : 0); drawSeen(); if (!flies && endless && state === 'drive' && heli && heliOut < 1.6) { heliOut += 1 / 60; heli.visible = true; heli.position.x -= heliOut * 0.5; heli.position.y += heliOut * 0.25; heli.position.z -= car.speed / 60; heli.userData.spin(calm ? 0.4 : M.wind.value * 26); } if (!flies) return;
+  const flies = !!run && flyover() && ['drive', 'won', 'busted', 'over'].includes(state), light = run?.beam; beamer.visible = flies && !!light; if (heli) heli.visible = flies; A.rotor(flies && ['drive', 'busted'].includes(state) ? 0.7 : 0); drawSeen(); if (!flies && endless && state === 'drive' && heli && heliOut < 1.6) { heliOut += dt; heli.visible = true; heli.position.x -= heliOut * 30 * dt; heli.position.y += heliOut * 15 * dt; heli.position.z -= car.speed * dt; heli.userData.spin(calm ? 0.4 : M.wind.value * 26); } if (!flies) return;
   const anew = heliOut > 0; heliOut = 0; if (!heli) { heli = M.helicopter(); scene.add(heli); } const v = plan.v, end = state === 'busted' || state === 'over', gone = state === 'won' ? clock : 0, come = T.MathUtils.clamp((flyIn() + 0.2 * v - run.D) / (1.5 * v), 0, 1), cx = car.x;
   // With the light it hunts from the side of the road. With a container it flies ahead, over the lane it is aiming for.
   const next = run.drops.find((q) => run.D < q.m), aimX = next && next.lane !== null ? R.xOf(next.lane) : cx, idle = next && run.D < next.lock - 2 * v ? 1 : 0, lx = light ? (end ? cx : light.x) : aimX, ls = (end ? car.s : run.D) + (light && !end ? light.ahead : 0);
@@ -357,26 +373,41 @@ function drawThrills(dt) {
 const glare = new T.Color(), PALE = new T.Color('#fff0a0'), HOT = new T.Color('#ff3b3b'); // the light is steady: it only warms from pale to red as its meter fills
 const DOWN = new T.Vector3(0, -1, 0), dir = new T.Vector3();
 const nextMark = () => (run.D < best ? best : (Math.floor(run.D / E.ENDLESS.mark) + 1) * E.ENDLESS.mark); let goalAt = 0; // an endless run drives towards its best, and after that towards the next kilometre
-function drawPlace() { goalAt = endless ? nextMark() : plan.goal; $('hud').classList.toggle('free', endless); $('goal').textContent = `${money(goalAt)} ${t('m')}`; $('bar').setAttribute('aria-valuemax', goalAt); metres = feverAt = coinsAt = -1; task = C.task(run); $('aneed').textContent = task.need; $('aword').textContent = t(task.kind); drawMeter(); }
-let metres = -1, feverAt = -1, coinsAt = -1, task = { kind: 'coins', need: 0 }; // task: what the second star asks for
+function drawPlace() { goalAt = endless ? nextMark() : plan.goal; $('hud').classList.toggle('free', endless); $('hud').classList.toggle('first', level === 1 && !endless); $('gflag').innerHTML = flag(plan.place.flag); $('goal').textContent = `/ ${money(goalAt)} ${t('m')}`; $('bar').setAttribute('aria-valuemax', goalAt); metres = coinsAt = -1; task = C.task(run); $('aneed').textContent = task.need; $('aword').textContent = t(task.kind); drawMeter(); }
+// Fever's time left, as a bar all the way round the screen. It burns away clockwise from the top left corner, at the same speed along every edge.
+// Four strips that only ever get shorter, which costs a phone next to nothing to draw.
+const strips = [...document.querySelectorAll('#rim > *')].map((e) => [...e.children]);
+function burnDown(left) {
+  const sides = [innerWidth, innerHeight, innerWidth, innerHeight]; let gone = (1 - Math.min(1, left)) * 2 * (innerWidth + innerHeight);
+  sides.forEach((long, i) => { const k = Math.max(0, Math.min(1, 1 - gone / long)); gone -= long; for (const layer of strips) layer[i].style.transform = i % 2 ? `scaleY(${k})` : `scaleX(${k})`; });
+}
+let metres = -1, coinsAt = -1, task = { kind: 'coins', need: 0 }; // task: what the second star asks for
 function drawMeter() {
-  const m = Math.min(plan.goal, Math.floor(run.D)); if (m !== metres) { metres = m; $('got').textContent = money(m); if (endless && m >= goalAt) { goalAt = nextMark(); $('goal').textContent = `${money(goalAt)} ${t('m')}`; $('bar').setAttribute('aria-valuemax', goalAt); } $('fill').style.transform = `scaleX(${m / goalAt})`; if (m % 25 === 0) $('bar').setAttribute('aria-valuenow', m); }
-  // The other two goals, live: lit while they stand.
-  const had = C.taskDone(run, task.kind); if (had !== coinsAt) { coinsAt = had; $('ahave').textContent = Math.min(had, task.need); $('acoins').className = had >= task.need ? 'lit' : ''; } const clean = run.bumps ? 'lost' : 'lit'; if ($('aclean').className !== clean) $('aclean').className = clean;
-  document.body.classList.toggle('ebb', run.hot > 0 && run.hot < 1.3); // the flames round the screen die down just before it ends
-  const f = Math.round((run.hot ? run.hot / C.CHASE.fever.secs : Math.min(1, run.fever)) * 60); if (f !== feverAt) { feverAt = f; $('ffill').style.strokeDashoffset = 100 - f / 0.6; $('ffill').style.opacity = f ? 1 : 0; $('fever').setAttribute('aria-valuenow', Math.round(f / 0.6)); }
+  const m = Math.min(plan.goal, Math.floor(run.D)); if (m !== metres) { metres = m; $('got').textContent = money(m); if (endless && m >= goalAt) { goalAt = nextMark(); $('goal').textContent = `/ ${money(goalAt)} ${t('m')}`; $('bar').setAttribute('aria-valuemax', goalAt); } $('fill').style.transform = `translateX(${(m / goalAt - 1) * 100}%)`; $('dot').style.transform = `translateX(${(m / goalAt) * 100}%)`; $('dot').hidden = m >= goalAt; if (m % 25 === 0) $('bar').setAttribute('aria-valuenow', m); }
+  // The two extra goals: an empty box each, ticked once it is done. Driving clean is only done at the finish, and crossed out by the first hit.
+  const had = C.taskDone(run, task.kind); if (had !== coinsAt) { coinsAt = had; $('ahave').textContent = Math.min(had, task.need); $('acoins').className = had >= task.need ? 'done' : ''; } const clean = run.bumps || (run.over && run.over !== 'won') ? 'lost' : run.over === 'won' ? 'done' : ''; if ($('aclean').className !== clean) $('aclean').className = clean;
+  const end = run.over === 'won' ? 'disc there' : run.sprinting && !run.over ? 'disc near' : 'disc'; if ($('gflag').className !== end) $('gflag').className = end; // the flag hops as the car comes near, and pops when it gets there
+  document.body.classList.toggle('ebb', run.hot > 0 && run.hot < 1.3); if (run.hot) burnDown(run.hot / C.CHASE.fever.secs);
 }
 // What a close pass paid, rising off the car: one number only.
 const lift = new T.Vector3();
 function plus(n, streak) { const p = lift.set(car.x, 2.6, -car.s).project(cam), b = $('plus'); b.className = ''; b.textContent = `+${n}`; b.style.setProperty('--k', streak); /* a longer run of them is bigger and hotter; the number says the rest */ b.style.left = `${((p.x + 1) / 2) * innerWidth}px`; b.style.top = `${((1 - p.y) / 2) * innerHeight}px`; void b.offsetWidth; b.className = 'go'; }
-// A short shout in the middle of the screen: well under the distance bar on a wide one, below the car on a tall one, clear of the cars about to be met.
-let shoutFor = 0;
+let shoutFor = 0, saidAt = 0;
 // Big words shrink, if they must, to keep clear of the edges: some languages need longer ones.
 function fit(e, room = innerWidth * 0.94) { e.style.fontSize = ''; const wide = Math.max(e.offsetWidth, e.scrollWidth); if (wide > room) e.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(e).fontSize) * (room / wide) * 10) / 10}px`; }
 const refit = () => { for (const k of ['ctitle', 'aname', 'dcheer', 'anew']) if ($(k).offsetWidth) fit($(k)); snug($('dnext'), true); snug($('play')); snug($('utitle')); };
-function say(text, mood = 'fine') {
+// Every shout sits right under the distance bar, small enough to leave the road clear.
+function underBar() {
+  const g = document.querySelector('.gauge').getBoundingClientRect(); $('say').style.top = g.height ? `${g.bottom + 12}px` : '';
+  return innerWidth * 0.94;
+}
+const HINTS = 2, spell = (text) => `<b aria-label="${text}">${[...text].map((c, i) => `<i aria-hidden="true" style="--i:${i}">${c === ' ' ? '&nbsp;' : c}</i>`).join('')}</b>`; // how many times Fever explains itself
+let reading = false; // the first Fever message has the place to itself
+function say(text, mood = 'fine', more = '', first = false) { // more: a smaller second line, which stays up longer, and longest of all the first time
+  if (reading && shoutFor > 0.5 && !['warn', 'bad', 'good'].includes(mood)) return; reading = first; // a cheer must not wipe it away before it is read
+  if (tutor?.on === 'ram' && !run.hot && !run.over && text !== t('sBehind')) return; // nothing talks over the lesson
   const box = $('say').firstElementChild; box.className = ''; void box.offsetWidth;
-  box.innerHTML = `<b aria-label="${text}">${[...text].map((c, i) => `<i aria-hidden="true" style="--i:${i}">${c === ' ' ? '&nbsp;' : c}</i>`).join('')}</b>`; fit(box.firstElementChild); box.className = `go ${mood}`; shoutFor = 2;
+  if (more) mood += first ? ' two first' : ' two'; box.innerHTML = spell(text) + (more ? spell(more) : ''); box.className = mood; const room = underBar(); for (const b of box.children) fit(b, room); box.className = `go ${mood}`; saidAt = performance.now(); shoutFor = first ? 5 : more ? 3.2 : 2;
 }
 const hush = () => { shoutFor = 0; $('say').firstElementChild.className = ''; };
 const coinSound = (n) => A.play('coin', n);
@@ -389,12 +420,13 @@ function happen(ev) {
   if (type === 'sprint') { say(t('sSprint'), 'fire'); A.play('sprint'); shake = Math.max(shake, 0.22); emit(18, { x: car.x, y: 0.4, z: -car.s + 1.6, out: 2.4, up: 1.6, g: 0, life: 0.6, size: 0.36, grow: true, vz: -car.speed * 0.3, color: '#ffffff' }); }
   if (type === 'close') { pay(ev.pays); if (ev.hair && run.time - hairAt > 10) { hairAt = run.time; slowmo = Math.max(slowmo, 0.24); A.play('hair'); } // by a hair: rare enough to stay special
     setCoins(save.shells); A.play('near', ev.chain); skim(e); e.jolt = (Math.sign(sideOf(e) - car.x) || 1) * 0.5; if (ev.chain % 2) A.play('honk', e.id); plus(ev.pays, R.streak(ev.chain)); if (ev.chain % 4 === 0 && !run.hot) { A.horn(soul.horn); say(t('sClose'), 'best'); } } // each one is a rush of air; only a run of them gets a shout
+  if (type === 'saved') { shake = 0.45; sparks(car.x, car.s + 1.8, 26); A.play('slam'); say(t('sHit'), 'warn'); }
   if (type === 'bump') { const d = Math.sign(sideOf(e) - car.x) || 1; if (e.r) e.jolt = d * 0.42; shake = 0.35; sparks(car.x + d, car.s + 0.5, 22); A.play('scrape'); say(t('sHit'), 'warn'); }
   if (type === 'boost') { A.play('boost'); emit(14, { x: car.x, y: 0.4, z: -car.s + 1.4, out: 2, up: 1.4, g: 0, life: 0.5, size: 0.24, grow: true, color: ['#7fe6ff', '#ffffff'] }); }
   if (type === 'smash') { shake = Math.max(shake, 0.22); A.play('smash', run.smashed); }
-  if (type === 'fever') { A.play('fever'); A.horn(soul.horn); A.hurry(true); document.body.classList.add('hot'); say(t('sFever'), 'fire'); shake = 0.2; emit(30, { x: car.x, y: 0.8, z: -car.s, out: 7, up: 4, g: -6, life: 0.7, size: 0.2, vz: -car.speed * 0.7, color: soul.fever.bits }); }
+  if (type === 'fever') { A.play('fever'); A.horn(soul.horn); A.hurry(true); document.body.classList.add('hot'); save.fevers++; store(); say(t('sFever'), 'fire', save.fevers <= HINTS && t('sAll'), save.fevers === 1); /* what to do in it is only said the first times */ shake = 0.2; emit(30, { x: car.x, y: 0.8, z: -car.s, out: 7, up: 4, g: -6, life: 0.7, size: 0.2, vz: -car.speed * 0.7, color: soul.fever.bits }); }
   if (type === 'cool') { A.play('cool'); A.hurry(false); document.body.classList.remove('hot'); emit(8, { x: car.x, y: 0.6, z: -car.s + 1.6, out: 1.4, up: 1.4, g: 0, life: 0.7, size: 0.34, grow: true, vz: -car.speed * 0.6, color: '#ffffff' }); }
-  if (type === 'dodge') { A.play('smash', 2); shake = Math.max(shake, [0.1, 0.18, 0.28][ev.grade]); if (ev.grade) say(t(ev.grade > 1 ? 'sPerfect' : 'sNice'), 'best'); if (ev.grade === 1) A.play('good'); if (ev.grade > 1) { A.play('whoosh'); slowmo = 0.34; } } // jumped at the last moment: time holds its breath
+  if (type === 'dodge') { learnt(); A.play('smash', 2); shake = Math.max(shake, [0.1, 0.18, 0.28][ev.grade]); if (ev.grade) say(t(ev.grade > 1 ? 'sPerfect' : 'sNice'), 'best'); if (ev.grade === 1) A.play('good'); if (ev.grade > 1) { A.play('whoosh'); slowmo = 0.34; } } // jumped at the last moment: time holds its breath
   if (type === 'rammed') { A.play('slam'); shake = 0.45; sparks(car.x, car.s - 1.8, 24); say(t('sRam'), 'warn'); knock = 1; wreckBits({ x: car.x, s: car.s - 2 }, 18); }
   if (type === 'locked') { A.play('locked'); if (!run.hot && run.drops[0] === ev.drop) say(t('sMove'), 'warn'); }
   if (type === 'missed') { if (ev.pays) { pay(ev.pays); setCoins(save.shells); plus(ev.pays, 1); } if (ev.grade) { say(t(ev.grade > 1 ? 'sPerfect' : 'sNice'), 'best'); A.play(ev.grade > 1 ? 'whoosh' : 'good'); } if (ev.grade > 1) slowmo = 0.34; }
@@ -403,18 +435,18 @@ function happen(ev) {
   if (type === 'crushed') crush(ev.drop);
   if (type === 'blasted') blast();
   if (type === 'wrecked') wreck();
-  if (type === 'jump') { A.play('jump'); emit(10, { x: car.x, y: 1, z: -car.s + 1, out: 2, up: 1.5, g: -4, life: 0.6, size: 0.26, grow: true, color: '#ffffff' }); }
+  if (type === 'jump') { learnt(); A.play('jump'); emit(10, { x: car.x, y: 1, z: -car.s + 1, out: 2, up: 1.5, g: -4, life: 0.6, size: 0.26, grow: true, color: '#ffffff' }); }
   if (type === 'land') { A.play('land'); shake = 0.3; thud = 1; say(t('sJump'), 'best'); emit(26, { x: car.x, y: 0.3, z: -car.s, out: 6, up: 1.6, g: -2, life: 0.7, size: 0.42, grow: true, spread: 1.4, vz: -car.speed * 0.4, color: ['#ffffff', '#e9e2d2'] }); sparks(car.x, car.s - 0.8, 14); }
   if (type === 'crash') smash(e);
   if (type === 'caught') { stopTraffic(); crash = { x: car.x, s: car.s + car.speed / 5.5, roll: car.speed, siren: false, cops: null }; crash.cops = police(crash.s); lose(t('sBusted')); A.play('skid'); A.play('radio'); }
   if (type === 'won') won();
 }
 let knock = 0, thud = 0, haul0 = 0; // knock: how hard the car is still swaying after a ram. thud: how squashed the car is after a landing. haul0: coins picked up so far, to notice new ones
-function pickUp() { const n = run.got + run.extra - haul0; haul0 = run.got + run.extra; pay(n * R.TUNING.coin); setCoins(save.shells); A.play('coin', run.got % 12); emit(5, { x: car.x, y: 1 + run.y, z: -car.s - 1, out: 2.6, up: 3, g: -9, life: 0.4, size: 0.1, vz: -car.speed * 0.8, color: ['#ffd23f', '#fff3b0'] }); }
+function pickUp() { const n = run.got + run.extra - haul0; haul0 = run.got + run.extra; pay(n); setCoins(save.shells); A.play('coin', run.got % 12); emit(5, { x: car.x, y: 1 + run.y, z: -car.s - 1, out: 2.6, up: 3, g: -9, life: 0.4, size: 0.1, vz: -car.speed * 0.8, color: ['#ffd23f', '#fff3b0'] }); }
 // Streaks of air torn off between two cars that nearly touched.
-function skim(e) { const x = (car.x + sideOf(e)) / 2, s = (car.s + placeOf(e)) / 2; if (calm) return; emit(9, { x, y: 0.9, z: -s, out: 1.2, up: 1.4, g: 0, life: 0.32, size: 0.1, color: ['#ffffff', '#fff3c4'], vz: car.speed * 0.35, spread: 1 }); shake = Math.max(shake, 0.09); }
+function skim(e) { const x = (car.x + sideOf(e)) / 2, s = (car.s + placeOf(e)) / 2; if (calm) return; emit(9, { x, y: 0.9, z: -s, out: 1.2, up: 1.4, g: 0, life: 0.32, size: 0.1, color: ['#ffffff', '#fff3c4'], vz: car.speed * 0.35, spread: 1 }); }
 const reached = { part: 0, best: 0, fresh: false }; // how far this try got, and the best before it, in percent
-function lose(shout) { calmDown(); const at = Math.min(run.D, plan.goal - 1); Object.assign(reached, { part: Math.floor((at / plan.goal) * 100), best: (best / plan.goal) * 100, fresh: at > best + 1 }); reached.metres = Math.floor(at); if (endless) { if (reached.fresh) save.endless = reached.metres; } else if (reached.fresh) save.best[level] = Math.round(at); store(); state = 'busted'; clock = 0; endLesson(); $('aim').hidden = true; say(shout, 'bad'); }
+function lose(shout) { calmDown(); const at = Math.min(run.D, plan.goal - 1); Object.assign(reached, { part: Math.floor((at / plan.goal) * 100), best: (best / plan.goal) * 100, fresh: at > best + 1 }); reached.metres = Math.floor(at); if (endless) { if (reached.fresh) save.endless = reached.metres; } else if (reached.fresh) save.best[level] = Math.round(at); store(); state = 'busted'; clock = 0; endLesson(); say(shout, 'bad'); }
 // From here on traffic drives by the clock: what is ahead carries on, what is behind pulls up.
 function stopTraffic(hit) { for (const e of run.list) { const s = placeOf(e), x = sideOf(e), now = paceNow(e) * plan.v; e.free = { s, x, yaw: 0, v: e === hit ? 0 : s > car.s - 1 ? now : 0, stop: s <= car.s - 1 ? now : 0 }; e.jolt = 0; } }
 function smash(e) {
@@ -455,11 +487,11 @@ function busted() {
   const c = crash, k = Math.exp(-STEP * 4.2);
   if (c.shot && !c.boomed && clock >= c.shot) boom(c);
   if (c.roll) { car.s += c.roll * STEP; c.roll *= Math.exp(-STEP * 5.5); }
-  if (c.mw !== undefined) { car.x = T.MathUtils.clamp(car.x + c.mvx * STEP, -3.4, 3.4); car.s += c.mvs * STEP; car.yaw += c.mw * STEP; c.mvx *= k; c.mvs *= k; c.mw *= k; if (c.e) { const o = c.e.free; o.s += c.os * STEP; o.x = T.MathUtils.clamp(o.x + c.ox * STEP, -3.2, 3.2); o.yaw += c.ow * STEP; c.os *= k; c.ox *= k; c.ow *= k; } if (clock < 0.7 && Math.random() < 0.3) emit(1, { x: car.x, y: 0.3, z: -car.s, out: 1, up: 1, g: 0, life: 0.9, size: 0.34, grow: true, color: '#fff' }); }
+  if (c.mw !== undefined) { car.x = T.MathUtils.clamp(car.x + c.mvx * STEP, -3.4, 3.4); car.s += c.mvs * STEP; car.yaw += c.mw * STEP; c.mvx *= k; c.mvs *= k; c.mw *= k; if (c.e) { const o = c.e.free; o.s += c.os * STEP; o.x = T.MathUtils.clamp(o.x + c.ox * STEP, -3.2, 3.2); o.yaw += c.ow * STEP; c.os *= k; c.ox *= k; c.ow *= k; } if (clock < 0.7 && odds(0.3)) emit(1, { x: car.x, y: 0.3, z: -car.s, out: 1, up: 1, g: 0, life: 0.9, size: 0.34, grow: true, color: '#fff' }); }
   for (const e of run.list) if (e.free) { e.free.s += (e.free.v + e.free.stop) * STEP; if (e.free.stop && !e.kerb && e !== c.e) e.free.x += (Math.sign(e.free.x) * 3.15 - e.free.x) * STEP * 5; e.free.stop *= Math.exp(-STEP * 6); }
   const up = c.boomed ? Math.min(1, (clock - c.shot) / 0.75) : 0; hero.position.set(car.x, calm ? 0 : Math.sin(up * Math.PI) * 2.4, -car.s); hero.rotation.set(0, -car.yaw, calm ? 0 : -Math.sign(c.mw || 1) * up * 6.283); if (c.flat) hero.scale.set(1.12, 0.45, 1.06);
-  if (c.boomed && Math.random() < 0.3) emit(1, { x: car.x, y: 1.1, z: -car.s, out: 0.6, up: 2, g: 0, life: 1.3, size: 0.55, grow: true, dye: true, color: Math.random() < 0.35 ? '#ff8a1c' : '#4a5068' }); if (clock > 0.1 && !c.siren) { c.siren = true; A.siren(true); }
-  if (c.e && Math.random() < 0.05) emit(1, { x: c.x, y: 0.8, z: -c.s, out: 0.4, up: 1.4, g: 0, life: 1.6, size: 0.6, grow: true, color: '#fff' });
+  if (c.boomed && odds(0.3)) emit(1, { x: car.x, y: 1.1, z: -car.s, out: 0.6, up: 2, g: 0, life: 1.3, size: 0.55, grow: true, dye: true, color: Math.random() < 0.35 ? '#ff8a1c' : '#4a5068' }); if (clock > 0.1 && !c.siren) { c.siren = true; A.siren(true); }
+  if (c.e && odds(0.05)) emit(1, { x: c.x, y: 0.8, z: -c.s, out: 0.4, up: 1.4, g: 0, life: 1.6, size: 0.6, grow: true, color: '#fff' });
   c.cops.forEach((p, i) => {
     const u = T.MathUtils.clamp((clock - p.wait) / 1.1, 0, 1); if (!u && p.wait) return; const e = 1 - (1 - u) ** 2.4, turn = T.MathUtils.smoothstep(u, 0.45, 1), base = Math.abs(p.yaw) > 2 ? Math.PI * Math.sign(p.yaw) : 0;
     p.model.visible = true; p.model.position.set(p.fromX === undefined ? p.x : p.fromX + (p.x - p.fromX) * e, 0, -(p.from + (p.s - p.from) * e)); p.model.rotation.set(u < 1 ? -0.05 * Math.sin(u * Math.PI) : 0, -(base + (p.yaw - base) * turn), 0); p.model.userData.flash(calm ? i % 2 === 0 : (clock * 1.7 + i * 0.5) % 1 < 0.5);
@@ -471,7 +503,7 @@ function busted() {
 const calmDown = () => { A.hurry(false); document.body.classList.remove('hot', 'ebb'); mark.visible = false; }; let starred = null, prize = null, toured = false, found = false, moved = false, gift = null, away = null;
 const sweep = () => { sweepUp(); skyClear(); };
 function won() {
-    state = 'won'; clock = 0; slowmo = 0.55; // across the line in slow motion
+    state = 'won'; clock = 0; learnt(); endLesson(); slowmo = 0.55; // across the line in slow motion
   const before = starsAt(level), won3 = C.starsOf(run), first = level >= save.level; starred = { before, now: before | won3, run: won3 }; prize = R.rewards(run, { first, fresh: C.countStars(starred.now & ~before & 6) }); pay(prize.level + prize.stars); save.stars[level] = starred.now; delete save.best[level]; calmDown(); gift = first ? advance(save) : gift?.won && !save.owned.includes(gift.id) ? { ...gift, from: gift.to } : null; /* trying again does not cost the new car its screen */ // only a level never finished before counts towards a car
   found = plan.last && !save.stamps.includes(plan.place.id); /* a stamp takes the whole stay */ moved = plan.last && (first || moved && level === save.level - 1); /* on to somewhere else */ if (found) save.stamps.push(plan.place.id); toured = found && save.stamps.length === W.TOUR; save.level = Math.max(save.level, level + 1); store(); bring(level + 1);
   letGo(); away = { v: car.speed, cam: car.speed, cop: car.speed }; run.lane = Math.round(run.p); A.play('boost'); A.play('perfect'); confetti(); say(t('sWin'), 'good');
@@ -482,9 +514,9 @@ const roaring = () => state === 'drive' || state === 'won' && !away?.shown;
 function letGo() { for (const e of run.list) { e.free = { s: placeOf(e), x: sideOf(e), yaw: 0, v: paceNow(e) * plan.v, stop: 0 }; e.jolt = 0; } }
 function getaway() {
   const a = away; a.v = Math.min(120, a.v + (30 + 150 * clock) * STEP); a.cam *= Math.exp(-STEP * 1.5); a.cop *= Math.exp(-STEP * 3.2); car.speed = a.v; car.s += a.v * STEP; if ($('done').hidden) camS += a.cam * STEP;
-  run.p = Math.max(0, Math.min(1, run.p + (run.lane ? STEP : -STEP) / R.SWITCH)); car.x = run.x = R.heroX(run.p); car.yaw *= 0.94; lean.roll *= 0.94; lean.pitch += ((clock < 0.7 ? 0.11 : 0) - lean.pitch) * STEP * 12; hero.position.set(car.x, 0, -car.s); hero.rotation.set(lean.pitch, -car.yaw, lean.roll); hero.visible = car.s - camS < 95;
+  run.p = Math.max(0, Math.min(1, run.p + (run.lane ? STEP : -STEP) / R.SWITCH)); car.x = run.x = R.heroX(run.p); car.yaw *= fade94(); lean.roll *= fade94(); lean.pitch += ((clock < 0.7 ? 0.11 : 0) - lean.pitch) * STEP * 12; hero.position.set(car.x, 0, -car.s); hero.rotation.set(lean.pitch, -car.yaw, lean.roll); hero.visible = car.s - camS < 95;
   for (const e of run.list) e.free.s += e.free.v * STEP; if (cop) { cop.s += a.cop * STEP; cop.lean *= 0.97; placeCop(); cop.model.visible = cop.s > camS - 26; }
-  if (clock < 0.4 && Math.random() < 0.35) emit(1, { x: car.x, y: 0.3, z: -car.s + 1.3, out: 1, up: 1, g: 0, life: 0.6, size: 0.3, grow: true, color: '#ffffff' }); if (clock > 1.15 && $('done').hidden && $('unlock').hidden) complete();
+  if (clock < 0.4 && odds(0.35)) emit(1, { x: car.x, y: 0.3, z: -car.s + 1.3, out: 1, up: 1, g: 0, life: 0.6, size: 0.3, grow: true, color: '#ffffff' }); if (clock > 1.15 && $('done').hidden && $('unlock').hidden) complete();
 }
 let shownAt = 0;
 const STAR = { first: 250, gap: 300, hit: 170 }; let paid = 0; // the stars punch in one after another, in milliseconds; the same numbers are in the style sheet
@@ -513,7 +545,7 @@ function fill(start) {
 }
 // A whole car: it spins in on the stage, under the confetti, with its price. It is for sale now, and stays for sale in the garage.
 function unveil() {
-  if (!gift?.won || state !== 'won' || $('done').hidden) return; const v = M.VEHICLES.find((q) => q.id === gift.id); gift.won = false; cancelAnimationFrame(filling); reveal = true; setCoins(save.shells); $('done').hidden = $('hud').hidden = true; $('unlock').hidden = false; snug($('utitle')); $('uname2').textContent = v.name; $('uprice').textContent = money(v.price); $('ubuy').disabled = v.price > save.shells; $('ulater').disabled = false; document.body.classList.remove('playing');
+  if (!gift?.won || state !== 'won' || $('done').hidden) return; const v = M.VEHICLES.find((q) => q.id === gift.id); gift.won = false; cancelAnimationFrame(filling); reveal = true; setCoins(save.shells); $('done').hidden = $('hud').hidden = true; $('unlock').hidden = false; snug($('utitle')); $('uname2').textContent = v.name; $('uname2').style.setProperty('--name', v.paint); $('uprice').textContent = money(v.price); $('ubuy').disabled = v.price > save.shells; $('ulater').disabled = false; document.body.classList.remove('playing');
   stage.show(v, true); confetti(1.2); A.play('unlock'); shownAt = performance.now(); $($('ubuy').disabled ? 'ulater' : 'ubuy').focus({ preventScroll: true });
 }
 const onward = () => { const n = level + 1, go = moved ? () => arrive(n) : () => start(n); Poki.adBreak(A.quiet, () => travel(n, go)); };
@@ -522,14 +554,14 @@ let landed = 0;
 function arrive(n) {
   moved = false;   wait(n); toRoad(); $('hud').hidden = true; state = 'arrive'; landed = 0; snap = true; const { place, lap, stop } = plan, fresh = lap === 1, first = (stop - 1) % W.TOUR === 0;
   const key = fresh ? 'newPlace' : first ? 'tourNew' : 'tour', name = country(place), [top, main] = rows(key, { n: lap }), paint = (s) => `<b class="back">${s}</b><b class="front">${s}</b>`; $('atop').innerHTML = paint(top); $('atop').hidden = !top; $('amain').innerHTML = paint(main); $('anew').setAttribute('aria-label', `${top} ${main}`.trim());
-  slam(name, 'awelcome'); $('awelcome').setAttribute('aria-label', t(fresh ? 'welcome' : 'welcomeBack', { to: toCountry(place) })); for (const [id, s] of [['anew', main], ['aname', name]]) $(id).classList.toggle('tall', /\p{Lu}\p{M}/u.test(s.toLocaleUpperCase(document.documentElement.lang).normalize('NFD'))); /* capitals with accents reach higher */ $('aflag').innerHTML = flag(place.flag); $('arrive').hidden = false;
+  slam(name, 'awelcome'); $('awelcome').setAttribute('aria-label', t(fresh ? 'welcome' : 'welcomeBack', { to: toCountry(place) })); for (const [id, s] of [['anew', main], ['aname', name]]) $(id).classList.toggle('tall', /\p{Lu}\p{M}/u.test(s.toLocaleUpperCase(document.documentElement.lang).normalize('NFD'))); /* capitals with accents reach higher */ $('aflag').innerHTML = flag(place.flag, true); $('arrive').hidden = false;
   A.play('unlock'); setTimeout(() => { if (state === 'arrive') confetti(1); }, 650); shownAt = performance.now(); $('ago').focus({ preventScroll: true });
 }
 // Lettering that lands one letter at a time. The outline is a layer of its own, so that no letter covers its neighbour.
 function slam(text, at = 'ctitle') { const row = (c) => `<span class="${c}" aria-hidden="true">${[...text].map((q, i) => `<i style="--i:${i}">${q}</i>`).join('')}</span>`; $(at).setAttribute('aria-label', text); $(at).innerHTML = row('back') + row('front'); requestAnimationFrame(refit); }
 // How far it got, in metres, and how far it had to get: the number counts up as the bar fills towards the finish flag.
 function drawFar() {
-  const { part, best: old, fresh } = reached, box = $('cfar'); box.classList.toggle('free', endless); box.style.setProperty('--at', `${part}%`); box.classList.remove('go'); void box.offsetWidth; box.classList.add('go'); $('cnote').textContent = endless ? (fresh ? t('newBest') : t('best', { n: best })) : part >= 75 ? t('soClose') : fresh && old > 3 ? t('newBest') : '';
+  const { part, best: old, fresh } = reached, box = $('cfar'); $('cflag').innerHTML = flag(plan.place.flag); box.classList.toggle('free', endless); box.style.setProperty('--at', `${part}%`); box.classList.remove('go'); void box.offsetWidth; box.classList.add('go'); $('cnote').textContent = endless ? (fresh ? t('newBest') : t('best', { n: best })) : part >= 75 ? t('soClose') : fresh && old > 3 ? t('newBest') : '';
   const t0 = performance.now(), go = (now) => { const u = noMotion() ? 1 : T.MathUtils.clamp((now - t0 - 500) / 800, 0, 1); const e = 1 - (1 - u) ** 3; $('cpart').innerHTML = `${money(Math.round(reached.metres * e))}${endless ? ` ${t('m')}` : ` <small>/ ${money(plan.goal)} ${t('m')}</small>`}`; if (u < 1 && !$('card').hidden) requestAnimationFrame(go); }; go(t0);
 }
 function card(over) {
@@ -540,7 +572,8 @@ const resume = () => { if (state === 'busted') setPaused(false); else Poki.adBre
 function setPaused(on) { if (['menu', 'over', 'won', 'arrive'].includes(state) || on === paused) return; paused = on; if (state === 'busted' && crash.siren) A.siren(!on); if (on) card(false); else $('card').hidden = true; }
 
 // ---------- Simulation ----------
-const STEP = 1 / 120;
+let STEP = 1 / 120; // about this long: each picture is made of whole steps that fill it exactly, so everything moves on evenly at any screen speed
+const odds = (p) => Math.random() < p * STEP * 120, fade94 = () => 0.94 ** (STEP * 120);
 // The car has weight. It turns in hard, rolls on its springs, runs a little wide as the new lane catches it, flicks its tail back and settles.
 // Only the look of it: where the car counts as being is always run.x.
 function sway() {
@@ -553,10 +586,10 @@ function sway() {
 function tick() {
   clock += STEP; if (flying.length) tumble();
   if (state === 'drive') {
-    const was = car.speed, ev = R.step(run, STEP); if (endless) roll(); car.x = run.x; car.s = run.D; car.speed = R.speedOf(run); if (run.time < 0.75 && Math.random() < 0.22) emit(1, { x: car.x + (Math.random() < 0.5 ? -0.75 : 0.75), y: 0.25, z: -car.s + 1.35, out: 0.8, up: 0.9, g: 0, life: 0.8, size: 0.3, grow: true, vz: 2.4, color: '#ffffff' }); if (run.got + run.extra > haul0) pickUp(); thrills(); thud = Math.max(0, thud - STEP * 4.5); sway();
+    const was = car.speed, ev = R.step(run, STEP); if (endless) roll(); car.x = run.x; car.s = run.D; car.speed = R.speedOf(run); if (run.time < 0.75 && odds(0.22)) emit(1, { x: car.x + (Math.random() < 0.5 ? -0.75 : 0.75), y: 0.25, z: -car.s + 1.35, out: 0.8, up: 0.9, g: 0, life: 0.8, size: 0.3, grow: true, vz: 2.4, color: '#ffffff' }); if (run.got + run.extra > haul0) pickUp(); thrills(); thud = Math.max(0, thud - STEP * 4.5); sway();
     lean.pitch += (T.MathUtils.clamp((car.speed - was) / STEP * 0.0035, -0.07, 0.07) - lean.pitch) * STEP * 9; const air = run.air ? (run.D - run.air.from) / (run.air.to - run.air.from) : -1, nose = air >= 0 ? 0.2 - 0.36 * air : run.y > 0 ? 0.18 : 0; lean.nose += (nose - lean.nose) * STEP * 22; hero.scale.y = 1 - 0.16 * Math.sin(Math.min(1, thud) * Math.PI);
-    if (run.rush > 0.2 && Math.random() < 0.35) emit(1, { x: car.x + (Math.random() - 0.5) * 1.8, y: 0.6, z: -car.s + 2, out: 0.3, up: 0.3, g: 0, life: 0.35, size: 0.16, color: ['#8feaff'], vz: 6 }); hero.position.set(car.x + body.out, run.y, -car.s); const reel = knock * Math.sin((1 - knock) * 15); hero.rotation.set(lean.pitch + lean.nose, -car.yaw - reel * 0.38, lean.roll + reel * 0.12); knock = Math.max(0, knock - STEP * 1.5);
-    if (run.damage) { if (Math.random() < 0.3) emit(1, { x: car.x + (Math.random() - 0.5) * 0.8, y: 1.1 + run.y, z: -car.s - 1, out: 0.5, up: 2.2, g: 0, life: 1, size: 0.42, grow: true, color: ['#4a4f66', '#6a7088'] }); if (Math.random() < 0.12) sparks(car.x + 0.6, car.s - 1.9, 2); } // hurt: it smokes, and drags its bumper
+    if (run.rush > 0.2 && odds(0.35)) emit(1, { x: car.x + (Math.random() - 0.5) * 1.8, y: 0.6, z: -car.s + 2, out: 0.3, up: 0.3, g: 0, life: 0.35, size: 0.16, color: ['#8feaff'], vz: 6 }); hero.position.set(car.x + body.out, run.y, -car.s); const reel = knock * Math.sin((1 - knock) * 15); hero.rotation.set(lean.pitch + lean.nose, -car.yaw - reel * 0.38, lean.roll + reel * 0.12); knock = Math.max(0, knock - STEP * 1.5);
+    if (run.damage) { if (odds(0.3)) emit(1, { x: car.x + (Math.random() - 0.5) * 0.8, y: 1.1 + run.y, z: -car.s - 1, out: 0.5, up: 2.2, g: 0, life: 1, size: 0.42, grow: true, color: ['#4a4f66', '#6a7088'] }); if (odds(0.12)) sparks(car.x + 0.6, car.s - 1.9, 2); } // hurt: it smokes, and drags its bumper
     if (run.y) tread[0] = tread[1] = null; else marks(); if (ev) happen(ev);
   } else if (state === 'busted') { if (crash) busted(); }
   else if (state === 'won') { if (!reveal) getaway();
@@ -578,36 +611,44 @@ function marks() {
 
 // Where the driving view is seen from is in view.js.
 const HALF = T.MathUtils.degToRad(FOV / 2);
-const lockAt = new T.Vector3(), eye = new T.Vector3(), look = new T.Vector3(), wantEye = new T.Vector3(), wantLook = new T.Vector3(); let snap = true, glide = 0, road = true; // glide: 1 just after Start, while the view eases out
+const lockAt = new T.Vector3(), eye = new T.Vector3(), look = new T.Vector3(), wantEye = new T.Vector3(), wantLook = new T.Vector3(), wasEye = new T.Vector3(), wasLook = new T.Vector3(); let shaken = 0; let snap = true, glide = 0, road = true; // glide: 1 just after Start, while the view eases out
 // A touch of sky colour far off, more of it in haze and rain.
 const haze = (d) => { scene.fog.near = d * 1.05; scene.fog.far = d * (1.2 + 1.1 * theme.far ** 4); };
 // The garage: how much of the screen's height the car may take, and how far above the middle it stands. Above it are the coins, below it a button and the row of cards.
+// The home screen: the car stands midway between the flags and the buttons, whatever its shape. When the flags run down the side, the top of the screen takes their place.
+function gap() {
+  const go = $('go').getBoundingClientRect(), f = $('route').getBoundingClientRect(), side = f.height > f.width, pad = innerHeight < 541 ? 7 : 14, top = (side ? 6 : f.bottom + 25) + pad, end = go.top - 12 - pad; // room for the count under the flag and the lock over the button
+  return go.height ? { h: Math.max(60, end - top) / innerHeight, mid: 0.5 - (top + end) / 2 / innerHeight } : { h: 0.4, mid: 0.08 };
+}
+// The new car screen: all the room between the banner and the car's name is the car's. Measured without the little hops those make as they appear.
+function show() { const e = $('unlock'), b = $('utitle'), pad = innerHeight < 541 ? 10 : 20, down = (q) => { let y = 0; for (; q && q !== e; q = q.offsetParent) y += q.offsetTop; return y; }, top = down(b) + b.offsetHeight + 8 + pad, end = down($('uname2')) - pad; return { h: Math.max(60, end - top) / innerHeight, mid: 0.5 - (top + end) / 2 / innerHeight }; }
 function room() { const tall = innerWidth < innerHeight, small = innerHeight < 541, top = tall ? $('purse').getBoundingClientRect().bottom + 8 : small ? 8 : 26, end = $('cars').getBoundingClientRect().top - (small ? 48 : 92); return { h: Math.max(60, end - top) / innerHeight, mid: 0.5 - (top + end) / 2 / innerHeight }; }
 function view(dt) {
   const a = cam.aspect, tall = a < 1;
   if (!onRoad()) {
     // The toy on its coloured stage, sized to leave room for what each screen shows around it.
-    const at = reveal ? 'unlock' : ui.screen(); stage.update(dt, calm, at); const small = innerHeight < 521 && !tall, w = tall ? (at === 'upgrades' ? 0.74 : at === 'garage' ? 0.86 : at === 'unlock' ? 0.84 : 1) : at === 'upgrades' ? (small ? 0.35 : 0.42) : 0.62, h = tall ? (at === 'home' ? 0.42 : 0.34) : at === 'garage' ? (small ? 0.42 : 0.47) : at === 'unlock' ? (small ? 0.38 : 0.44) : 0.52, up = stage.high(), garage = at === 'garage' ? room() : null;
-    const d = Math.max(5.1 / (w * a), garage ? (up + 0.95) / garage.h : (up + 1.3) / h) / (2 * Math.tan(HALF)), full = 2 * Math.tan(HALF) * d, shift = tall ? (at === 'home' || at === 'unlock' ? 0 : at === 'upgrades' ? -0.24 : -0.08) : at === 'garage' ? -0.05 : at === 'unlock' ? (small ? 0.07 : 0.045) : at === 'home' ? 0.02 : -0.03; wantLook.set(0, garage ? up / 2 - 0.12 - garage.mid * full : up * 0.42 + shift * full, 0); wantEye.set(0, wantLook.y + d * 0.24, d * 0.97);
+    const at = reveal ? 'unlock' : ui.screen(); stage.update(dt, calm, at); const small = innerHeight < 521 && !tall, w = tall ? (at === 'upgrades' ? 0.74 : at === 'garage' ? 0.86 : 1.08) : at === 'upgrades' ? (small ? 0.35 : 0.42) : 0.62, h = tall ? 0.34 : at === 'garage' ? (small ? 0.42 : 0.47) : 0.52, up = stage.high(), garage = at === 'garage' ? room() : null, lens = 2 * Math.tan(HALF), g = at === 'home' ? gap() : at === 'unlock' ? show() : null, home = g && stage.frame(g.h, g.mid, 5.1 / (w * a) / lens, lens);
+    const d = home ? home.d : Math.max(5.1 / (w * a), garage ? (up + 0.95) / garage.h : (up + 1.3) / h) / lens, full = lens * d, shift = tall ? (at === 'upgrades' ? -0.24 : -0.08) : at === 'garage' ? -0.05 : -0.03; wantLook.set(0, home ? home.y : garage ? up / 2 - 0.12 - garage.mid * full : up * 0.42 + shift * full, 0); wantEye.set(0, wantLook.y + d * 0.24, d * 0.97);
   } else {
-    const t = T.MathUtils.degToRad(tall ? TILT.tall : TILT.wide), o = T.MathUtils.degToRad(tall ? TURN.tall : TURN.wide), high = tall ? Math.max(38, 23.5 / a) : Math.max(VIEW.high, VIEW.wide / a), d = high / (2 * Math.tan(HALF)), bust = crash && (state === 'busted' || state === 'over'), up = state === 'drive' ? run.y : 0, q = bust ? d * 0.7 : d * (1 - 0.045 * up + (state === 'drive' ? 0.06 * run.rush : 0)) * zoom; // closer over a jump, wider on a boost
-    const pull = calm || state !== 'drive' ? 1 : T.MathUtils.clamp(1 + T.MathUtils.clamp((car.speed / plan.v - 0.95) * 0.35, 0, 0.07) - 0.09 * breath - 0.04 * run.sprint, tall ? 1 : PULL.near, PULL.far); zoom += (pull - zoom) * (1 - Math.exp(-dt * 2.5)); // wider with speed, tighter with the police on the bumper, and never too tight to see what is coming
-    const x = bust ? crash.x * 0.4 : tall ? -1.5 : VIEW.x, z = bust ? 1 - crash.s : -(camS + high * (tall ? 0.25 : VIEW.ahead)); let far = 0; if (state === 'arrive') { landed += dt; far = calm ? 0 : (1 - Math.min(1, landed / 3.2)) ** 3; snap = true; } // the first look at a new country: from further down the road and further round, back to the car
+    const t = T.MathUtils.degToRad(tall ? TILT.tall : TILT.wide), o = T.MathUtils.degToRad(tall ? TURN.tall : TURN.wide), high = highOf(a), d = high / (2 * Math.tan(HALF)), bust = crash && (state === 'busted' || state === 'over'), up = state === 'drive' ? run.y : 0, q = bust ? d * 0.7 : d * (1 - 0.045 * up + (state === 'drive' ? 0.06 * run.rush : 0)) * zoom; // closer over a jump, wider on a boost
+    const pull = calm || state !== 'drive' ? 1 : T.MathUtils.clamp(1 + T.MathUtils.clamp((car.speed / plan.v - 0.95) * 0.35, 0, PULL.far - 1) - 0.09 * breath - 0.04 * run.sprint, tall ? 1 : PULL.near, PULL.far); zoom += (pull - zoom) * (1 - Math.exp(-dt * 2.5)); // wider with speed, tighter with the police on the bumper, and never too tight to see what is coming
+    const x = bust ? crash.x * 0.4 : (tall ? TALL : VIEW).x, z = bust ? 1 - crash.s : -(camS + high * (tall ? TALL : VIEW).ahead); let far = 0; if (state === 'arrive') { landed += dt; far = calm ? 0 : (1 - Math.min(1, landed / 3.2)) ** 3; snap = true; } // the first look at a new country: from further down the road and further round, back to the car
     const zf = z - far * 62, of = o + far * 0.42, qf = q * (1 + far * 0.22); wantLook.set(x, up * 0.5, zf); wantEye.set(x + qf * Math.cos(t) * Math.sin(of), up * 0.5 + qf * Math.sin(t), zf + qf * Math.cos(t) * Math.cos(of)); haze(d);
   }
   if (road !== onRoad()) { road = !road; snap = true; }
-  const e = snap ? 1 : 1 - Math.exp(-dt * (!onRoad() ? 14 : state === 'busted' || state === 'over' ? 3 : 9 + 20 - 26.2 * glide)); glide = Math.max(0, glide - dt / 1.1); snap = false; eye.lerp(wantEye, e); look.lerp(wantLook, e); cam.position.copy(eye); cam.lookAt(look);
+  const e = dt * (!onRoad() ? 14 : state === 'busted' || state === 'over' ? 3 : 9 + 20 - 26.2 * glide); glide = Math.max(0, glide - dt / 1.1); for (const [at, was, want] of [[eye, wasEye, wantEye], [look, wasLook, wantLook]]) { if (snap) at.copy(want); else for (const k of ['x', 'y', 'z']) at[k] = chaseTo(at[k], was[k], want[k], e); was.copy(want); } snap = false; cam.position.copy(eye); cam.lookAt(look);
   if (!onRoad() && !$('garage').hidden) { // what buys or drives the car stands right under it, and the dark shape stands where the car would
     cam.updateMatrixWorld(); const y = (p) => ((1 - p.project(cam).y) / 2) * innerHeight, top = y(lockAt.set(0, stage.high(), -0.6)), foot = y(lockAt.set(0, 0, 1.75)); $('hold').style.translate = `${innerWidth / 2}px ${foot}px`; $('garage').style.setProperty('--car', `${foot - top}px`); $('garage').style.setProperty('--mid', `${(0.5 - room().mid) * innerHeight}px`);
   }
-  if (shake > 0) { shake -= dt; if (!calm) { cam.position.x += (Math.random() - 0.5) * shake; cam.position.y += (Math.random() - 0.5) * shake; } }
+  if (shake > 0) { shake -= dt; if (!calm) { shaken += dt; cam.position.x += shake * 0.4 * (0.6 * Math.sin(shaken * 61) + 0.4 * Math.sin(shaken * 97)); cam.position.y += shake * 0.4 * (0.6 * Math.sin(shaken * 71 + 1) + 0.4 * Math.sin(shaken * 89)); /* a quick wobble, not a random jump every picture */ } }
   const f = Math.round(look.z / 2) * 2, d = theme.dir; sun.target.position.set(0, 0, f); sun.position.set(d[0], d[1], d[2] + f);
+  if (onRoad()) { const b = lit.fit(cam, d, f, `${state === 'arrive'} ${a} ${d}`); if (b) { [sun.shadow.camera.left, sun.shadow.camera.right, sun.shadow.camera.bottom, sun.shadow.camera.top] = b; sun.shadow.camera.updateProjectionMatrix(); } }
 }
 
 const NONE = new T.Matrix4().makeScale(0, 0, 0);
 function animate(dt) {
   M.wind.value += dt; weather.update(dt, look.x, look.z, renderer.domElement.height / 900); flow(M.wind.value); if (run && onRoad()) { drawTraffic(); drawThrills(dt); drawMeter(); for (const e of run.list) if (e.jolt) e.jolt *= Math.exp(-dt * 5); }
-  if (run) { pressure(dt); wind(dt); A.build(state === 'drive' ? Math.max(endless ? 0.8 * Math.min(1, run.D / 4000) : 0.65 * run.D / plan.goal, run.sprint) : state === 'won' ? 1 : 0); }
+  if (run) { pressure(dt); A.build(state === 'drive' ? Math.max(endless ? 0.8 * Math.min(1, run.D / 4000) : 0.65 * run.D / plan.goal, run.sprint) : state === 'won' ? 1 : 0); }
   if (shoutFor > 0) shoutFor -= dt;
   let nb = 0, np = 0; for (let i = 0; i < BITS; i++) {
     const p = parts[i]; if (!(p.life > 0)) continue; { p.life -= dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.g && p.y < 0.1 && p.vy < 0 && Math.abs(p.x) < 9 && p.y > -0.6) p.vy *= -0.35; }
@@ -626,7 +667,7 @@ function flashers(dt) {
   const list = cop ? [cop] : crash ? crash.cops.filter((p) => p.model.visible) : [], one = list[0]; spin += calm ? 0 : dt * 1.7; const swing = calm ? 0.5 : (Math.sin(spin * 6.283) + 1) / 2, sharp = [swing ** 1.6, (1 - swing) ** 1.6];
   if (cop) cop.model.userData.flash(calm || swing > 0.5); const gap = cop && run ? run.gap : 99;
   M.lampLight.on = !crash; if (crash) heat = 0; // once it is over, no red and blue wash over the scene
-  const strong = (one && !crash ? 1 : 0) * (0.45 + 0.55 * theme.night); blues.forEach((b, i) => { b.intensity = 135 * strong * sharp[i]; if (one) b.position.set(one.model.position.x + (i ? 0.7 : -0.7), 2.3, one.model.position.z); });
+  const strong = (one && !crash ? 1 : 0) * (0.45 + 0.55 * theme.night); blues.forEach((b, i) => { b.intensity = 135 * strong * (phone ? 1 : sharp[i]); if (phone) b.color.setRGB(0, 0, 0).add(tint.copy(wash[0]).multiplyScalar(sharp[0])).add(tint.copy(wash[1]).multiplyScalar(sharp[1])); if (one) b.position.set(one.model.position.x + (phone ? 0 : i ? 0.7 : -0.7), 2.3, one.model.position.z); });
   sheen.forEach((m, i) => { m.visible = !!one && plan.place.id === 'miami'; if (one) { m.position.set(-30.5 + Math.sin(M.wind.value * 1.3 + i) * 0.6, 0.09, -camS - 8 + T.MathUtils.clamp((one.model.position.z + camS) * 0.4, -6, 5) + (i ? 2 : -2)); m.rotation.y = -0.68; m.scale.z = 13 * (1 + 0.12 * Math.sin(M.wind.value * 5 + i * 2)); m.material.opacity = strong * sharp[i]; } });
   // How close they are: heard in the siren, and seen as a glow creeping in from the corner they are coming from.
   const chased = cop && state === 'drive', want = chased ? T.MathUtils.clamp(1 - (gap - R.TUNING.gap.caught) / 11, 0, 1) : 0; heat += (want - heat) * (1 - Math.exp(-dt * 5));
@@ -634,11 +675,12 @@ function flashers(dt) {
   A.chase(cop && roaring() ? T.MathUtils.clamp(1.1 - gap / 34, 0.03, 1) : 0, state === 'won' ? 0.92 : 1.02);
 }
 
-let bank = 0;
-let slowmo = 0;
+let slowmo = 0, tempo = 1; // tempo: how fast time runs. It eases into slow motion and out again
+const steady = makeSteady();
 // What the music should be doing right now.
-const mood = () => (paused ? 'paused' : state === 'drive' ? (lesson && !lesson.done ? 'learn' : 'chase') : state === 'busted' || state === 'over' ? 'bust' : state === 'won' || state === 'arrive' ? 'won' : 'menu');
-function frame(real) { A.mood(mood()); const dt = !paused && slowmo > 0 && (state === 'drive' || state === 'won') ? real * 0.32 : lesson && !paused && state === 'drive' ? real * learn(real) : real; if (!paused) slowmo = Math.max(0, slowmo - real); Poki.playing(!paused && state === 'drive'); if (!paused) { bank += dt; while (bank >= STEP) { tick(); bank -= STEP; } animate(dt); } else { A.motor(0, 0); A.chase(0); } view(dt); inkRender(renderer, onRoad() ? scene : stage.scene, cam); }
+const waiting = () => !!guided?.lesson && !guided.lesson.done; // the game is slowed down until the player taps
+const mood = () => (paused ? 'paused' : state === 'drive' ? (waiting() ? 'learn' : 'chase') : state === 'busted' || state === 'over' ? 'bust' : state === 'won' || state === 'arrive' ? 'won' : 'menu');
+function frame(real) { A.mood(mood()); if (!paused) tempo += ((slowmo > 0 && state === 'won' ? 0.32 : slowmo > 0 && state === 'drive' ? 0.5 : 1) - tempo) * (1 - Math.exp(-real * 14)); const dt = paused ? real : real * ((guided || tutor) && state === 'drive' ? Math.min(tempo, slowed(real)) : tempo); if (!paused) slowmo = Math.max(0, slowmo - real); Poki.playing(!paused && state === 'drive'); if (!paused) { const n = dt > 1e-5 ? Math.max(1, Math.round(dt * 120)) : 0; if (n) STEP = dt / n; for (let i = 0; i < n; i++) tick(); animate(dt); } else { A.motor(0, 0); A.chase(0); } view(dt); drawPointer(); drawPath(real); inkRender(renderer, onRoad() ? scene : stage.scene, cam); }
 
 let then = performance.now();
 let screen0 = 0, looks, pace;
@@ -646,7 +688,7 @@ function newScreen() { if (screen0 === (devicePixelRatio || 1)) return; screen0 
 function loop(now) {
   // Slower machines trade a little sharpness for speed: the rules are in pace.js.
   if (state !== 'drive' || paused || moving || document.hidden || clock < 1) pace.rest(); else if (pace.feel(now - then)) { const [dots, edges] = looks[pace.at]; smoothing(edges); renderer.setPixelRatio(dots); }
-  frame(Math.min(0.1, (now - then) / 1000)); then = now; requestAnimationFrame(loop); }
+  frame(Math.min(0.1, steady(now - then) / 1000)); then = now; requestAnimationFrame(loop); }
 
 // ---------- Input ----------
 // One control: tap anywhere, or any driving key, to go to the other lane.
@@ -663,7 +705,7 @@ const DRIVE = /^(Arrow|Space$|Enter$|Key[WASD]$)/;
 addEventListener('keydown', (e) => {
   if (['ArrowUp', 'ArrowDown'].includes(e.code) || e.code === 'Space' && !e.target.closest?.('button')) e.preventDefault(); if (Poki.busy()) { e.preventDefault(); return; } // the game sits inside a page that scrolls
   if (moving) { e.preventDefault(); return; } if (state === 'won' && $('done').hidden && $('unlock').hidden) { e.preventDefault(); return; }
-  if (!['menu', 'over', 'won', 'arrive'].includes(state) && !paused && DRIVE.test(e.code)) { e.preventDefault(); if (!e.repeat && (lesson && !lesson.done || run.lane !== SIDE[e.code])) press(); return; } if (e.repeat) return;
+  if (!['menu', 'over', 'won', 'arrive'].includes(state) && !paused && DRIVE.test(e.code)) { e.preventDefault(); if (!e.repeat && (waiting() || run.lane !== SIDE[e.code])) press(); return; } if (e.repeat) return;
   if (state === 'menu') { if (ui.key(e.code)) e.preventDefault(); return; }
   if (e.code === 'Escape' || e.code === 'KeyP') { if (paused) resume(); else setPaused(true); } if (e.code === 'KeyM') mute();
 });
@@ -686,8 +728,9 @@ Poki.init(); rollers(); addEventListener('resize', resize); addEventListener('re
 Promise.all([bring(save.level), ...['900 92px "Overpass"', `italic 900 92px ${getComputedStyle(document.body).fontFamily}`, `italic 700 20px ${getComputedStyle(document.body).fontFamily}`].map((f) => document.fonts.load(f, letters().replace(/\s/g, '')).catch(() => {}))]).then(opening);
 // The menu comes first: only what it shows is waited for. The road and the pictures of the cars are made ready behind it.
 async function opening() {
-  showMenu(); stage.update(0, calm, 'home'); const home = warmUp(renderer, stage.scene, cam); warmUp(renderer, scene, cam).then(() => { warm = true; if (state === 'menu') { prime(); resize(); } arrived(); }); await home; if (!sideBySide) await roadReady;
-  $('veil').classList.remove('on'); requestAnimationFrame((t) => { then = t; loop(t); setTimeout(() => { Poki.finishedLoading(); $('boot').classList.add('gone'); setTimeout(() => $('boot').remove(), 400); A.prepare(); }, 60); });
+  loaded(80);
+  showMenu(); stage.update(0, calm, 'home'); const home = warmUp(renderer, stage.scene, cam); warmUp(renderer, scene, cam).then(() => { warm = true; if (state === 'menu') { prime(); resize(); } arrived(); }); await home; loaded(96); if (!sideBySide) await roadReady;
+  $('veil').classList.remove('on'); requestAnimationFrame((t) => { then = t; loop(t); loaded(100); setTimeout(() => { Poki.finishedLoading(); $('boot').classList.add('gone'); setTimeout(() => $('boot').remove(), 400); A.prepare(); }, 60); });
   bring(save.level + 1); await roadReady; const more = () => { if (state === 'menu' && !document.hidden && !moving) { if (photos(6)) return ui.faces(album); } setTimeout(more, 60); }; setTimeout(more, 700);
 }
 

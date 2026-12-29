@@ -5,13 +5,13 @@ import { DAILY, dailyState, today, nextCar, PARTS, tuned, statsOf, partState, fi
 import { target, buy, isOpen } from './unlocks.js';
 import { COUNTRIES, TOUR, firstOf, sizeOf } from './tour.js';
 import { t, city, country, toCountry, LANGS, current } from './lang.js';
-import { flag } from './flags.js';
+import { flag, TONGUES } from './flags.js';
 import { stamp } from './stamps.js';
 import { money } from './coins.js';
 import { ENDLESS } from './endless.js';
 
 const $ = (id) => document.getElementById(id);
-const SCREENS = ['home', 'garage', 'upgrades', 'passport', 'daily', 'settings', 'help'], TABS = ['garage', 'home', 'passport', 'settings']; // tabs in the order they are drawn
+const SCREENS = ['home', 'garage', 'upgrades', 'passport', 'daily', 'settings', 'help'], TABS = ['home', 'garage', 'passport', 'settings']; // tabs in the order they are drawn
 // Coins for the daily cards: taller stacks each day, then a bag and a chest.
 function loot(day) {
   const face = (x, y, s = 1) => `<use href="#i-coin" x="${x - 14 * s}" y="${y - 14 * s}" width="${28 * s}" height="${28 * s}"/>`;
@@ -29,17 +29,18 @@ const art = (inner) => `<svg viewBox="0 0 120 116" aria-hidden="true">${inner}</
 import { stopOf } from './tour.js';
 // Three stars, each won by something of its own: finish, most of the coins, not a scratch.
 export const row3 = (mask) => `<span class="stars" role="img" aria-label="${[1, 2, 4].filter((b) => mask & b).length}/3 ★">${[1, 2, 4].map((b) => `<svg class="ico${mask & b ? ' lit' : ''}" aria-hidden="true"><use href="#i-star"/></svg>`).join('')}</span>`;
-// What to do, shown for a moment as a level starts: get away, and the three stars to be won (lit when already won).
-// The goal of the second star, in words. got: how far along it is, if that should show.
-const wants = ({ kind, need }) => (kind === 'smash' ? t('wantSmash', { n: need }) : `${need} ${t(kind)}`);
-export const aim = (goal, mask, task) => `<h2>${t('aimTitle')} <em>${money(goal)} ${t('m')}</em></h2><ul>${[[1, t('aimEscape')], [2, wants(task)], [4, t('noHits')]].map(([b, say]) => `<li class="${mask & b ? 'lit' : ''}"><svg class="ico" aria-hidden="true"><use href="#i-star"/></svg>${say}</li>`).join('')}</ul>`;
-export const aimFree = (best) => `<h2>${t('free')}</h2>${best ? `<ul><li>${t('best', { n: best })}</li></ul>` : ''}`;
-export const goals = (mask, before, got, { kind, need }) => [[1, t('escaped')], [2, `${mask & 2 ? '' : `${got}/`}${need} ${t(kind)}`], [4, t('noHits')]].map(([b, say], i) => { const on = mask & b; return `<li class="${on ? 'lit' : ''}${on & ~before ? ' new' : ''}" style="--i:${i}" tabindex="0" aria-label="${say}: ${on ? 1 : 0}/1 ★"><svg class="ico" aria-hidden="true"><use href="#i-star3"/></svg><b>${say}</b></li>`; }).join('');
+// A missed star says so itself: how far the player got, or what it asked for. --long: its longest word, which sets the size.
+const wide = (w) => [...w].reduce((n, c) => n + (c > '\u2e80' ? 1.75 : 1), 0);
+function missed(b, got, need) {
+  if (b === 2) return `<i class="miss" aria-hidden="true">${got}/${need}</i>`; const say = t('noHits'), words = say.includes(' ') || say.length < 5 ? say.split(' ') : [say.slice(0, 2), say.slice(2)]; // a long Japanese word takes two lines as well
+  return `<i class="miss words" style="--long:${Math.max(...words.map(wide))}" aria-hidden="true">${words.map((w) => `<span>${w}</span>`).join(' ')}</i>`;
+}
+export const goals = (mask, before, got, { kind, need }) => [[1, t('escaped')], [2, `${mask & 2 ? '' : `${got}/`}${need} ${t(kind)}`], [4, t('noHits')]].map(([b, say], i) => { const on = mask & b; return `<li class="${on ? 'lit' : ''}${on & ~before ? ' new' : ''}" style="--i:${i}" tabindex="0" aria-label="${say}: ${on ? 1 : 0}/1 ★"><svg class="ico" aria-hidden="true"><use href="#i-star3"/></svg>${on || b === 1 ? '' : missed(b, got, need)}<b>${say}</b></li>`; }).join('');
 // The way through this country: its flag, a bar with the levels done so far, the flag of the next one, and, for screen readers only, how far off that still is.
 // here, next: plans. mark: the flag, or the stamp once the country is finished. done: levels finished in it.
 export function trip(here, next, mark, done, fresh) {
   const left = here.size - done, note = left ? t(next.lap === 1 ? 'more' : 'moreAgain', { n: left, to: toCountry(next.place) }) : t('finished', { to: country(here.place) });
-  return `<span class="trip" role="img" aria-label="${done}/${here.size}, ${note}">${mark}<i class="way" style="--from:${((done - (fresh ? 1 : 0)) / here.size) * 100}%;--at:${(done / here.size) * 100}%"><em></em><b>${done}/${here.size}</b></i><span class="next${left ? '' : ' open'}">${flag(next.place.flag)}</span></span>`;
+  return `<span class="trip" role="img" aria-label="${done}/${here.size}, ${note}">${mark}<i class="way${left ? '' : ' full'}" style="--from:${((done - (fresh ? 1 : 0)) / here.size) * 100}%;--at:${(done / here.size) * 100}%"><em></em><b>${done}/${here.size}</b></i><span class="next${left ? '' : ' open'}">${flag(next.place.flag)}</span></span>`;
 }
 export const tally = (done, size) => `<span class="tally" role="img" aria-label="${done}/${size}">${done}/${size}</span>`;
 export function makeUI(o) { // o: save, store, sound(name), stage, play(level), pictures(), audio(), plan(level), home(level)
@@ -63,7 +64,7 @@ export function makeUI(o) { // o: save, store, sound(name), stage, play(level), 
   // Play: where the next level is, with the stops around it.
   function home() {
     const level = save.level, p = o.plan(level), from = Math.max(1, p.stop - 2); o.home(level);
-    $('stopCity').textContent = city(p.place); $('playLvl').textContent = t('lvl', { n: level }); $('play').setAttribute('aria-label', `${t('play')}: ${t('level', { n: level })}`); snug($('play'));
+    $('playLvl').textContent = t('lvl', { n: level }); $('play').setAttribute('aria-label', `${t('play')}: ${t('level', { n: level })}`); snug($('play'));
     $('endless').classList.toggle('shut', level <= ENDLESS.opens); $('eopens').textContent = `${level - 1}/${ENDLESS.opens}`; $('endless').setAttribute('aria-label', level <= ENDLESS.opens ? `${t('endless')}: ${t('locked')}, ${level - 1}/${ENDLESS.opens}` : t('endless'));
     $('route').innerHTML = Array.from({ length: 5 }, (_, i) => { const n = from + i, q = o.plan(firstOf(n)).place; return `<li class="${n === p.stop ? 'on' : n < p.stop ? 'past' : ''}" aria-label="${city(q)}">${flag(q.flag)}${n < p.stop ? '<svg class="ico" aria-hidden="true"><use href="#i-tick"/></svg>' : n === p.stop ? tally(p.part - 1, p.size) : ''}</li>`; }).join('');
   }
@@ -74,7 +75,7 @@ export function makeUI(o) { // o: save, store, sound(name), stage, play(level), 
 
   function garage() {
     const row = $('cars'); pics ||= o.pictures();
-    if (!row.children.length) for (const v of VEHICLES) { const b = document.createElement('button'); b.className = 'tile'; b.dataset.id = v.id; b.innerHTML = `<img alt=""><b><svg class="ico lock" aria-hidden="true"><use href="#i-lock"/></svg>${v.name}</b><em></em>`; b.addEventListener('click', () => { o.sound('click'); pick(v.id); }); row.append(b); }
+    if (!row.children.length) for (const v of VEHICLES) { const b = document.createElement('button'); b.className = 'tile'; b.dataset.id = v.id; b.innerHTML = `<img alt="${v.name}"><b><svg class="ico lock" aria-hidden="true"><use href="#i-lock"/></svg></b><em></em>`; b.addEventListener('click', () => { o.sound('click'); pick(v.id); }); row.append(b); }
     pick(look, true);
   }
   function pick(id, first) {
@@ -117,10 +118,10 @@ export function makeUI(o) { // o: save, store, sound(name), stage, play(level), 
     const now = o.plan(save.level); $('pcount').textContent = `${save.stamps.length}/${TOUR}`;
     $('stamps').innerHTML = COUNTRIES.map((c, i) => { const got = save.stamps.includes(c.id), here = !got && c === now.place; const stop = got || here ? lastIn(c.id) : 0, tag = stop ? `button data-stop="${stop}" aria-label="${city(c)}"` : 'div'; return `<li class="${got ? 'got' : here ? 'here' : ''}"><${tag} class="tile2">${got ? stamp(c, i) : `<span class="blank"><span class="where" role="img" aria-label="${city(c)}" title="${city(c)}">${flag(c.flag)}</span>${here ? tally(now.part - 1, now.size) : t('level', { n: firstOf(i + 1) })}</span>`}</${stop ? 'button' : 'div'}></li>`; }).join('');
   }
-  const ask = (on) => { $('sure').hidden = !on; $('reset').hidden = on; };
+  const ask = (on) => { $('sure').hidden = !on; $('menu').inert = on; if (on) $('resetNo').focus({ preventScroll: true }); }; // the page behind the question cannot be used
   // Languages, each under its own name, take the place of the other settings while one is being picked.
   const tongues = (on) => { $('settings').classList.toggle('picking', on); $('langs').hidden = !on; $('setLang').setAttribute('aria-expanded', on); if (on) $('langs').querySelector('[aria-pressed=true]')?.focus({ preventScroll: true }); };
-  function settings() { ask(false); tongues(false); const which = $('setLang').querySelector('.which'); which.textContent = LANGS[current()]; which.lang = current(); $('langs').innerHTML = Object.entries(LANGS).map(([k, name]) => `<button class="btn ${k === current() ? 'green' : 'blue'}" lang="${k}" data-lang="${k}" aria-pressed="${k === current()}"><span>${name}</span></button>`).join(''); for (const [id, on] of [['setSound', !save.muted], ['setMusic', save.music]]) { $(id).setAttribute('aria-checked', on); $(id).querySelector('em').textContent = t(on ? 'on' : 'off'); } }
+  function settings() { tongues(false); const which = $('setLang').querySelector('.which'); which.innerHTML = `${flag(TONGUES[current()])}<span class="full">${LANGS[current()]}</span><span class="code">${current().toUpperCase()}</span>`; which.lang = current(); $('langs').innerHTML = Object.entries(LANGS).map(([k, name]) => `<button class="btn ${k === current() ? 'green' : 'blue'}" lang="${k}" data-lang="${k}" aria-label="${name}" aria-pressed="${k === current()}"><span>${flag(TONGUES[k])}<span class="full">${name}</span><span class="code">${k.toUpperCase()}</span></span></button>`).join(''); for (const [id, on] of [['setSound', !save.muted], ['setMusic', save.music]]) { $(id).setAttribute('aria-checked', on); $(id).querySelector('em').textContent = t(on ? 'on' : 'off'); } }
 
   // Left and right: another car, or another part.
   const near = (list, id, d) => list[(list.findIndex((v) => v.id === id) + d + list.length) % list.length].id;
@@ -138,13 +139,14 @@ export function makeUI(o) { // o: save, store, sound(name), stage, play(level), 
   for (const b of document.querySelectorAll('.arrow')) b.addEventListener('click', () => { o.sound('click'); step(Number(b.dataset.go)); });
   $('take').addEventListener('click', take); $('parts').addEventListener('click', (e) => { const b = e.target.closest('[data-buy]'); if (b) fit(b.dataset.buy); }); $('collect').addEventListener('click', collect); $('play').addEventListener('click', start); $('endless').addEventListener('click', () => { const b = $('endless'); b.blur(); if (save.level <= ENDLESS.opens) { o.sound('wonky'); b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); return; } o.sound('click'); o.endless(); });
   $('stamps').addEventListener('click', (e) => { const b = e.target.closest('[data-stop]'); if (b) { o.sound('click'); levels(Number(b.dataset.stop)); $('levels').querySelector('button:not(:disabled)')?.focus({ preventScroll: true }); } }); $('levels').addEventListener('click', (e) => { const b = e.target.closest('[data-level]'); if (b) { o.sound('click'); o.play(Number(b.dataset.level)); } }); $('pback').addEventListener('click', () => { o.sound('click'); passport(); });
-  $('reset').addEventListener('click', () => { o.sound('click'); ask(true); $('resetNo').focus({ preventScroll: true }); }); $('resetNo').addEventListener('click', () => { o.sound('click'); ask(false); }); $('resetYes').addEventListener('click', () => { o.sound('click'); look = 'pip'; o.reset(); });
+  const leave = () => { o.sound('click'); ask(false); $('reset').focus({ preventScroll: true }); }; $('reset').addEventListener('click', () => { o.sound('click'); ask(true); }); $('resetNo').addEventListener('click', leave); $('sure').addEventListener('click', (e) => { if (e.target === $('sure')) leave(); }); $('resetYes').addEventListener('click', () => { o.sound('click'); ask(false); look = 'pip'; o.reset(); });
   $('setLang').addEventListener('click', () => { o.sound('click'); tongues(true); }); $('langs').addEventListener('click', (e) => { const b = e.target.closest('[data-lang]'); if (!b) return; o.sound('click'); o.speak(b.dataset.lang); show('settings'); $('setLang').focus({ preventScroll: true }); });
   $('setSound').addEventListener('click', () => { save.muted = !save.muted; o.store(); o.audio(); o.sound('click'); settings(); }); $('setMusic').addEventListener('click', () => { save.music = !save.music; o.store(); o.audio(); o.sound('click'); settings(); });
   setInterval(() => { if (!$('menu').hidden) clock(); }, 20000);
   return {
     show, screen: () => open, refresh: () => show(open), faces: (made) => { pics ||= made; },
     key(code) {
+      if (!$('sure').hidden) { if (code === 'Escape') leave(); else if (code === 'ArrowLeft' || code === 'ArrowRight') $(code === 'ArrowLeft' ? 'resetNo' : 'resetYes').focus(); else return false; return true; }
       if (code === 'Escape' && !$('levels').hidden && open === 'passport') { passport(); return true; } if (code === 'Escape' && open === 'settings' && !$('langs').hidden) { tongues(false); return true; } if (code === 'Escape' && open !== 'home') { go('home'); return true; }
       if (code === 'KeyQ' || code === 'KeyE') { const at = TABS.indexOf(open); go(TABS[(at + (code === 'KeyE' ? 1 : -1) + TABS.length) % TABS.length]); return true; }
       if (code === 'ArrowLeft' || code === 'ArrowRight') return step(code === 'ArrowLeft' ? -1 : 1);

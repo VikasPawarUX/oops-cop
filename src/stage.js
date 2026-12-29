@@ -25,18 +25,27 @@ function lights(scene, shadow) {
   if (shadow) { key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 3; key.shadow.normalBias = 0.03; Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, far: 24 }); }
 }
 
-const UNKNOWN = '#1f2340', shade1 = (car, mat) => car.traverse((q) => { if (q.isMesh && !q.material.transparent) q.material = mat; });
+const FACE = Math.PI - 0.85, UNKNOWN = '#1f2340', shade1 = (car, mat) => car.traverse((q) => { if (q.isMesh && !q.material.transparent) q.material = mat; });
 export function makeStage(renderer) {
   const scene = new T.Scene(), spot = new T.Group(), shade = M.flat(new T.ShadowMaterial({ color: '#3a1f5c', opacity: 0.34, depthWrite: false }), 30, 30, 0, 0.002, 0); lights(scene, true); scene.add(spot, shade); scene.environment = studio(renderer); scene.environmentIntensity = 0.5;
   const lines = bands(); scene.add(lines); const drops = {}, dark = new T.MeshBasicMaterial({ color: UNKNOWN }); let turn = 0, shown = '', high = 1.7, gone = false;
-  const fill = (v, locked) => { spot.clear(); const car = M.vehicle(v.id, v.paint); if (locked) shade1(car, dark); high = new T.Box3().setFromObject(car).max.y; spot.add(car); };
+  let reach = null; const fill = (v, locked) => { reach = null; spot.clear(); const car = M.vehicle(v.id, v.paint); if (locked) shade1(car, dark); high = new T.Box3().setFromObject(car).max.y; spot.add(car); };
   return {
     scene, high: () => high,
+    // How far off the camera stands, and what height it looks at, for the car to fill h of the screen's height round mid at most, wherever it is in its sway.
+    // Worked out from the car's own points, as its near wheels look bigger and hang lower than its far ones; done once for each car and screen.
+    frame(h, mid, least, lens) {
+      const key = [h, mid, least].map((n) => n.toFixed(3)).join(); if (reach?.key === key) return reach; const car = spot.children[0]; let d = least, y = 0.8; if (!car) return { d, y };
+      const p = new T.Vector3(), to = new T.Matrix4(), root = new T.Matrix4(), pts = []; car.updateMatrixWorld(true); root.copy(car.matrixWorld).invert();
+      car.traverse((o) => { if (!o.isMesh) return; const at = o.geometry.attributes.position; to.multiplyMatrices(root, o.matrixWorld); for (let i = 0; i < at.count; i += 4) { p.fromBufferAttribute(at, i).applyMatrix4(to); for (const w of [-0.3, 0, 0.3]) pts.push(p.y, p.z * Math.cos(FACE + w) - p.x * Math.sin(FACE + w)); } });
+      for (let k = 0; k < 7; k++) { let low = 9, top = -9; for (let i = 0; i < pts.length; i += 2) { const v = pts[i] - y, near = pts[i + 1], q = (v * 0.9707 - near * 0.2402) / (d - near * 0.9707 - v * 0.2402) / lens; if (q < low) low = q; if (q > top) top = q; } d = Math.max(least, (d * (top - low)) / h); y += ((top + low) / 2 - mid) * lens * d; }
+      return reach = { key, d, y };
+    },
     hide(yes) { gone = yes; }, // a picture stands in for the car in the garage
     // A car not owned yet is only a dark shape.
     show(v, again, locked = false) { const key = v.id + locked; if (shown !== key || again) { shown = key; fill(v, locked); turn = 0; } },
-    // A slow turn, and a little bounce when a car arrives.
-    update(dt, still, at) { turn += still ? 0 : dt; const u = lines.material.uniforms.at; u.value = (u.value + (still ? 0 : dt * GLIDE)) % 1; spot.visible = shade.visible = !(gone && at === 'garage') && ['home', 'garage', 'upgrades', 'unlock'].includes(at); scene.background = drops[at] ||= backdrop(TONES[at]); spot.rotation.y = Math.PI - 0.85 + (at === 'unlock' ? turn * 0.9 - (still ? 0 : 5 * Math.exp(-turn * 3.2)) : Math.sin(turn * 0.5) * 0.3); const b = still ? 0 : Math.exp(-turn * 5) * Math.cos(turn * 16) * 0.12; spot.scale.set(1 + b * 0.6, 1 - b, 1 + b * 0.6); },
+    // A slow sway round its best side, and a little bounce when a car arrives; a new car spins into it.
+    update(dt, still, at) { turn += still ? 0 : dt; const u = lines.material.uniforms.at; u.value = (u.value + (still ? 0 : dt * GLIDE)) % 1; spot.visible = shade.visible = !(gone && at === 'garage') && ['home', 'garage', 'upgrades', 'unlock'].includes(at); scene.background = drops[at] ||= backdrop(TONES[at]); spot.rotation.y = FACE + Math.sin(turn * 0.5) * 0.3 - (at === 'unlock' && !still ? 5 * Math.exp(-turn * 3.2) : 0); const b = still ? 0 : Math.exp(-turn * 5) * Math.cos(turn * 16) * 0.12; spot.scale.set(1 + b * 0.6, 1 - b, 1 + b * 0.6); },
   };
 }
 

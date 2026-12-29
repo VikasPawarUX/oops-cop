@@ -2,11 +2,17 @@
 // wherever one thing stands in front of another. far > 0 lets the outline fade with distance, for postcards.
 import * as T from 'three';
 
-let kit, smooth = 4;
+let kit, smooth = 4, compact = false;
+// Phones keep the picture in half the memory: colours in 32 bits instead of 64, still finer than any screen shows. Only where the graphics card can do it.
+export function light(renderer) {
+  if (!renderer.extensions.has('EXT_color_buffer_float')) return; const gl = renderer.getContext(), f = gl.createFramebuffer(), b = gl.createRenderbuffer(); // tried out first: a phone that only says it can would show nothing at all
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.bindRenderbuffer(gl.RENDERBUFFER, b); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 2, gl.R11F_G11F_B10F, 4, 4); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, b);
+  compact = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR; gl.deleteFramebuffer(f); gl.deleteRenderbuffer(b); renderer.resetState();
+}
 // How finely edges are smoothed: 4 is best, 2 is lighter work.
 export function smoothing(n) { smooth = n; if (kit && kit.target.samples !== n) { kit.target.dispose(); kit.target.samples = n; } }
 function setup() {
-  const target = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: smooth, depthTexture: new T.DepthTexture(1, 1) });
+  const target = new T.WebGLRenderTarget(1, 1, { ...(compact ? { type: T.UnsignedInt101111Type, format: T.RGBFormat } : { type: T.HalfFloatType }), samples: smooth, depthTexture: new T.DepthTexture(1, 1) });
   const mat = new T.ShaderMaterial({
     depthTest: false, depthWrite: false, uniforms: { pic: { value: target.texture }, deep: { value: target.depthTexture }, size: { value: new T.Vector2() }, near: { value: 1 }, far: { value: 100 }, unit: { value: 1 }, fade: { value: 0 } },
     vertexShader: 'varying vec2 at; void main(){ at = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0., 1.); }',

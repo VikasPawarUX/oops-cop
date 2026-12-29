@@ -221,6 +221,15 @@ const TRAFFIC = [
     for (const x of [-0.92, 0.92]) for (const z of [-1.75, 0.95, 1.8]) k.cyl(0.46, 0.46, 0.3, TYRE, x, 0.46, z, { rz: Math.PI / 2 }).cyl(0.25, 0.25, 0.32, '#b9bdc0', x, 0.46, z, { rz: Math.PI / 2 });
   },
 ];
+// An open truck with crates standing loose on its bed, the same in every country. The ones it is about to lose are drawn on top, one by one.
+export const BED = 1.02; // how high its load stands
+const openTruck = (k) => {
+  const W = '#c98a45', D = '#8a5a2a'; k.box(2.0, 0.24, 5.1, '#2b2d30', 0, 0.62, 0, 0.04).add(hull('opencab', [[-2.6, 1.0, 0.96, 0.42, 1.42, 0.06], [-2.22, 1.03, 0.92, 0.4, 2.4, 0.4], [-1.25, 1.03, 0.92, 0.4, 2.46, 0.4]]), '#ffffff', 0, 0, 0);
+  k.box(1.72, 0.05, 0.92, GLASS, 0, 1.86, -2.4, 0.02, { rx: -1.24 }).box(2.2, 0.2, 3.7, '#a9744a', 0, 0.9, 0.75, 0.02).box(2.2, 0.95, 0.12, '#ffffff', 0, 1.45, -1.04, 0.02).box(1.5, 0.5, 0.04, GLASS, 0, 2.05, -1.2, 0.01);
+  for (const x of [-1, 1]) { k.box(0.03, 0.6, 0.72, GLASS, x * 1.03, 1.85, -1.75, 0.014).box(0.3, 0.17, 0.06, '#fff7dc', x * 0.7, 0.86, -2.6, 0.02, { glow: true }).box(0.1, 0.42, 0.18, '#1d1f22', x * 1.2, 1.85, -2.25, 0.03).box(0.3, 0.2, 0.06, '#e0301f', x * 0.8, 0.68, 2.6, 0.02).box(0.09, 0.34, 3.6, '#ffffff', x * 1.07, 1.16, 0.76, 0.02); for (const z of [-0.9, 0.75, 2.4]) k.box(0.1, 0.46, 0.12, '#2b2d30', x * 1.09, 1.12, z, 0.01); }
+  k.box(1.3, 1.16, 0.95, W, 0, BED + 0.58, -0.45, 0.04); for (const y of [0.09, 1.08]) k.box(1.4, 0.15, 1.05, D, 0, BED + y, -0.45, 0.02);
+  for (const x of [-0.92, 0.92]) for (const z of [-1.75, 0.95, 1.8]) k.cyl(0.46, 0.46, 0.3, TYRE, x, 0.46, z, { rz: Math.PI / 2 }).cyl(0.25, 0.25, 0.32, '#b9bdc0', x, 0.46, z, { rz: Math.PI / 2 });
+};
 // Vehicles seen in only some countries. All face up the road (-z) and fill the space logic.js gives their size.
 const wheel = (k, x, z, q) => k.cyl(q, q, 0.26, TYRE, x, q, z, { rz: Math.PI / 2 }).cyl(q * 0.55, q * 0.55, 0.28, '#b9bdc0', x, q, z, { rz: Math.PI / 2 });
 function coach(k, low, high, h, band) { // a flat-fronted bus, one or two decks
@@ -247,13 +256,12 @@ const COATS = ['#f4f6fb', '#ffd34d', '#5b6b9a', '#58b7f0', '#ff6b5e', '#8ad06a',
 // skin: which local vehicles stand in for the everyday ones, and the paint colours seen there.
 export function makeTraffic({ big, small = 'micro', extra = {}, coats = COATS, line = '#f2efe6' } = {}, room = 80) {
   coats = coats.map((q) => { const p = new T.Color(q), h = p.getHSL({}); return h.s < 0.14 ? (h.l < 0.4 ? p.setHSL(0.65, 0.22, 0.4) : p) : p.setHSL(h.h, Math.min(0.92, h.s + 0.25), T.MathUtils.clamp(h.l + 0.08, 0.42, 0.72)); }); // toy colours: brighter than the real cars a country is known for
-  const list = [...TRAFFIC, SKINS[small]]; if (SKINS[big]) list[4] = SKINS[big]; for (const at in extra) list[at] = SKINS[extra[at]];
+  const list = [...TRAFFIC, SKINS[small], openTruck]; if (SKINS[big]) list[4] = SKINS[big]; for (const at in extra) list[at] = SKINS[extra[at]];
   const group = new T.Group(), kinds = list.map((make) => { const k = new Kit(); k.car = k.row = true; make(k); return k.build().children.map((m) => { const q = new T.InstancedMesh(m.geometry, m.material, room); q.castShadow = m.castShadow; q.receiveShadow = true; q.frustumCulled = false; q.count = 0; if (m.material === MATS.paint) q.setColorAt(0, new T.Color('#fff')); group.add(q); return q; }); });
   const blobs = new T.InstancedMesh(plane, blobMat(), room * 2), lines = new T.InstancedMesh(plane, new T.MeshLambertMaterial({ map: slotPaint(), color: line, transparent: true, depthWrite: false }), room * 2), d = new T.Object3D(), c = new T.Color();
   for (const q of [blobs, lines]) { q.frustumCulled = false; q.count = 0; group.add(q); } lines.receiveShadow = true; lines.renderOrder = 1; blobs.renderOrder = 2;
-  const tallest = Math.max(...kinds[4].map((m) => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox.max.y; }));
-  return { group, roof: tallest, dispose() { kinds.flat().forEach((m) => { m.geometry.dispose(); m.dispose(); }); blobs.dispose(); lines.dispose(); lines.material.dispose(); }, set(slots) {
-    const n = [0, 0, 0, 0, 0, 0]; let b = 0, l = 0; d.scale.set(1, 1, 1);
+  return { group, dispose() { kinds.flat().forEach((m) => { m.geometry.dispose(); m.dispose(); }); blobs.dispose(); lines.dispose(); lines.material.dispose(); }, set(slots) {
+    const n = kinds.map(() => 0); let b = 0, l = 0; d.scale.set(1, 1, 1);
     for (const q of slots) {
       if (l < room * 2 && q.type !== 'clear') { d.position.set(q.x, 0.028, -q.s); d.rotation.set(0, 0, 0); d.scale.set(4.5, 1, SLOT + 0.16); d.updateMatrix(); lines.setMatrixAt(l++, d.matrix); }
       const v = q.car; if (!v || n[v.kind] >= room) continue; d.rotation.set(0, -v.yaw, 0);
@@ -422,6 +430,11 @@ let crateKit; export function crate() {
   return crateKit.clone();
 }
 // Three arrows on the road; the material is shared so that they can all pulse together.
+// A green light along the lane that leads to a ramp, with soft waves running towards it. One metre long: stretched to fit, see drawPath.
+export function path() {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 128); for (let i = 0; i <= 12; i++) f.addColorStop(i / 12, `rgba(255,255,255,${(0.42 + 0.26 * Math.cos((i / 6) * Math.PI)).toFixed(3)})`); g.fillStyle = f; g.fillRect(0, 0, 64, 128); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 5, 128); g.fillRect(59, 0, 5, 128);
+  const map = new T.CanvasTexture(c); map.wrapT = T.RepeatWrapping; map.colorSpace = T.SRGBColorSpace; const m = flat(new T.MeshBasicMaterial({ color: '#3dff7c', map, transparent: true, depthWrite: false, fog: false, opacity: 0 }), 3.3, 1, 0, 0.05, 0, false); m.renderOrder = 2; return m;
+}
 let boostM; export const boostGlow = () => (boostM ||= new T.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, map: paint(192, 288, (g) => { g.fillStyle = '#12b8ff66'; g.beginPath(); g.roundRect(4, 4, 184, 280, 26); g.fill(); g.lineJoin = 'round'; for (let i = 0; i < 3; i++) { const y = 92 + i * 82; g.beginPath(); g.moveTo(30, y); g.lineTo(96, y - 62); g.lineTo(162, y); g.lineTo(162, y + 26); g.lineTo(96, y - 34); g.lineTo(30, y + 26); g.closePath(); g.fillStyle = '#eaffff'; g.fill(); } }) }));
 export function boost() { const g = new T.Group(), m = flat(boostGlow(), 3.1, 4.9, 0, 0.05, 0, false); m.renderOrder = 3; g.add(m); return g; }
 // Thick gold coins standing on their edge, ready to be spun. Flat colours like the cars: a yellow rim, a plain sunken middle and a

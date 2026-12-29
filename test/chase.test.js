@@ -35,7 +35,7 @@ test('a dodge is only a dodge when the player made it, and the later the better'
   const soon = go(end - 1.5 * v), nice = go(end - 0.9 * v), late = go(end - 0.4 * v); assert.deepEqual([soon, nice, late].map((q) => [q.ev.type, q.ev.grade, q.run.damage]), [['dodge', 0, 0], ['dodge', 1, 0], ['dodge', 2, 0]]); assert.ok(late.run.fever > nice.run.fever && nice.run.fever > soon.run.fever);
 });
 test('every country ends in a big chase, they come round often on the way, and all four kinds take turns', () => {
-  let since = 0, was = null; for (let n = 1; n <= 1500; n++) { const p = planOf(n), f = C.finaleOf(n); if (p.last) assert.ok(f, `level ${n}`); if (p.part === 1) assert.ok(!f, `level ${n}: a chase on arrival`); if (f) { if (was) assert.equal(f, C.FINALES[(C.FINALES.indexOf(was) + 1) % 4], `level ${n}`); was = f; since = 0; } else assert.ok(++since < 4, `no chase around ${n}`); }
+  let since = 0, was = null; for (let n = 1; n <= 1500; n++) { if (n <= C.CALM) { assert.equal(C.finaleOf(n), null); continue; } const p = planOf(n), f = C.finaleOf(n); if (p.last) assert.ok(f, `level ${n}`); if (p.part === 1) assert.ok(!f, `level ${n}: a chase on arrival`); if (f) { if (was) assert.equal(f, C.FINALES[(C.FINALES.indexOf(was) + 1) % 4], `level ${n}`); was = f; since = 0; } else assert.ok(++since < 4, `no chase around ${n}`); }
   const of = (kind) => Array.from({ length: 60 }, (_, i) => i + 1).filter((n) => C.finaleOf(n) === kind);
   for (const n of of('airdrop')) assert.ok(R.layout(n).drops.length >= 3, `level ${n}`); for (const n of of('truck')) assert.ok(R.layout(n).rams.length >= 2, `level ${n}: ${R.layout(n).rams.length} rams`); for (const n of of('roadblock')) { const { list } = R.layout(n), { goal, v } = R.configOf(n); assert.ok(list.filter((e) => e.cop).length >= 3, `level ${n}`); assert.ok(list.some((e) => e.type === 'ramp' && e.m > goal - 9 * v), `level ${n}: no last jump`); }
 });
@@ -46,6 +46,9 @@ test('Fever comes at least once a level, breaks through everything, pays double 
     // From here there has to be a way on.
     const near = run.list.filter((e) => !e.hit); assert.ok(R.solve(near, run.D, Math.min(run.cfg.goal, run.D + 2.5 * run.cfg.v), run.cfg.v, { lanes: [!run.lane, !!run.lane] }), `level ${n}: dropped into a wall`);
   }
+});
+test('Fever never lets go between a missed ramp and its roadblock', () => {
+  const run = R.newRun(12), ramp = R.layout(12).list.find((e) => e.type === 'ramp'); for (const lane of [0, 1]) for (let D = ramp.m - ramp.l + 1; D < ramp.m + ramp.l + ramp.fly; D += 2) { Object.assign(run, { D, lane, p: lane, x: R.xOf(lane), air: null }); assert.equal(C.clearAhead(run), false, `${(D - ramp.m).toFixed(0)} m past it`); }
 });
 // Two ways of driving that each go for one star: taking every car as late as it can be taken, and hitting everything in sight during Fever.
 function showOff(n, kind) {

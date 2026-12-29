@@ -10,12 +10,20 @@ export const LANE = 2.1, SWITCH = 0.15; // lane centres either side of the middl
 export const HERO = { l: 1.7, w: 0.85 }; // half length and width. The same for every car in the garage.
 export const SIZE = { car: { l: 1.9, w: 0.88 }, small: { l: 1.5, w: 0.74 }, big: { l: 2.6, w: 1.12 }, works: { l: 2.55, w: 1.15 }, police: { l: 1.35, w: 1.6 }, cargo: { l: 0.8, w: 0.85 }, ramp: { l: 2.6, w: 1.2 } };
 export const JUMP = { secs: 0.98, lip: 0.95, high: 2.3, gap: 13 }; // a stunt ramp: time in the air, height of its edge and of the jump, and how far beyond it the road is blocked
-export const FALL = 0.45; // seconds a crate takes to fall off a truck, in plain sight
+// A truck losing its load: how far ahead of the player it is when a crate goes, and where on its bed that crate stood, in metres; its speed until then and after, as shares of the player's; seconds a crate falls, and then bounces and slides before it lies still; seconds until a second one follows, how often there is one, and from which level.
+export const SPILL = { ahead: 28.5, bed: [1.85, 0.42], quick: 0.7, slow: 0.45, fall: 0.42, slide: 0.52, next: 0.24, twice: 0.45, from: 14 };
+export const spillRun = (v) => SPILL.quick * v * (SPILL.fall + SPILL.slide / 2); // metres a crate travels on its way: it still has the speed of the truck
+export const spillGap = (v) => SPILL.next * SPILL.quick * v + SPILL.bed[0] - SPILL.bed[1]; // metres beyond the first that a second one ends up
 export const BOOST = 1.2; // speed on a boost, as a share of normal
 export const SIGHT = 39; // metres of road ahead that every screen shape shows
 
 // ---------- Balance: every number that sets how hard a level is ----------
 export const TUNING = {
+  // The way in. Levels 1 to 3 are simple, each a little less so; from level 4 the real game begins, and by level 11 all help is gone.
+  // ease: how gentle each level is, 1 the most. At full gentleness: metres a second slower, seconds more for a lane change and between patterns, how much less the police gain from a scrape. saves: head-on crashes forgiven, by level. lift: how much harder the traffic patterns are than they would otherwise be, by level, so that it does not get samey.
+  early: { ease: [1, 0.88, 0.75, 0.54, 0.45, 0.38, 0.31, 0.24, 0.16, 0.08], speed: 6.5, window: 0.6, rest: 0.5, bump: 0.75, saves: [3, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1], lift: [0, 0.1, 0.2, 0.9, 0.78, 0.65, 0.52, 0.4, 0.26, 0.13], lead: [0, 2] }, // lead: seconds of open road before the first thing in the way, on top of the usual
+  // The first level with the searchlight is there to get to know it: shorter, slower and with far less traffic, and no police charging in. secs: how long it lasts; speed: metres a second slower; window, rest: seconds more; aim: how much easier the traffic patterns; quiet: seconds of open road as the helicopter arrives.
+  intro: { 15: { secs: 28, speed: 2.5, window: 0.22, rest: 0.75, aim: -2.4, quiet: 0.7 } },
   launch: 2.6, // seconds from standing still to full speed
   seconds: [[1, 25], [5, 30], [15, 40], [30, 45], [50, 50], [100, 57], [250, 60], [500, 66]], // how long a level lasts, by level
   speed: { slow: 30, fast: 34.5, over: 30 },      // metres a second; never above fast
@@ -25,16 +33,19 @@ export const TUNING = {
   difficulty: { low: 1.2, high: 9.4, over: 46 }, // the pattern difficulty a level aims for
   gap: { start: [11, 9], most: 26, caught: 4.4, regain: [0.5, 0.3], bump: [4.6, 6], close: 0.9, over: 60 }, // the police, in metres behind
   coins: { level: 60, perLevel: 4, most: 300, close: 1 },
-  coin: 1, // each coin picked up on the road
+  coin: 2, // each coin picked up on the road
+  trail: { row: [3, 5], apart: 4.6, rest: [2, 3.2] }, // coins on the road: how many in a row, metres between them, and seconds of clear road before the next row
   near: { ahead: 0.18, behind: 0.09, chain: 2.4, most: 4, kick: 0.06, fade: 1.1, hair: 0.025 }, // a close pass: seconds to spare, pulling out late or cutting in; how long a streak of them stays alive, the most it multiplies by, the push of speed it gives and how long that lasts; and what counts as a hair's breadth
   pace: { from: 0.92, to: [1.07, 1.15], over: 14, sprint: 0.05, last: 150, share: 0.22, surge: 1.6 }, // speed builds through a run, more so on later levels, as shares of the level's speed; the final sprint: extra speed, its length in metres and at most as a share of the level, and how much room the police leave beyond one scrape
 };
 const ease = (level, over) => 1 - Math.exp(-(level - 1) / over), mix = (a, b, t) => a + (b - a) * t;
 function table(rows, n) { const i = rows.findIndex(([at]) => at >= n); if (i === 0) return rows[0][1]; if (i < 0) return rows.at(-1)[1]; const [a, p] = rows[i - 1], [b, q] = rows[i]; return mix(p, q, (n - a) / (b - a)); }
+export const easyAt = (level) => TUNING.early.ease[level - 1] || 0;
+const liftAt = (level) => TUNING.early.lift[level - 1] || 0; // 1 on the first level, 0 once the gentle start is over
 export function configOf(level) {
-  const t = TUNING, v = mix(t.speed.slow, t.speed.fast, ease(level, t.speed.over)), g = ease(level, t.gap.over);
-  return { level, v, goal: Math.round((table(t.seconds, level) * v) / 25) * 25, window: mix(t.window.wide, t.window.tight, ease(level, t.window.over)), rest: mix(t.rest.long, t.rest.short, ease(level, t.rest.over)), mix: mix(t.mix.low, t.mix.high, ease(level, t.mix.over)), aim: mix(t.difficulty.low, t.difficulty.high, ease(level, t.difficulty.over)),
-    gap: mix(...t.gap.start, g), regain: mix(...t.gap.regain, g), bump: mix(...t.gap.bump, g), coins: Math.min(t.coins.most, t.coins.level + t.coins.perLevel * (level - 1)) };
+  const t = TUNING, first = easyAt(level), intro = t.intro[level], v = mix(t.speed.slow, t.speed.fast, ease(level, t.speed.over)) - first * t.early.speed - (intro?.speed || 0), g = ease(level, t.gap.over);
+  return { level, v, goal: Math.round(((intro?.secs || table(t.seconds, level)) * v) / 25) * 25, window: mix(t.window.wide, t.window.tight, ease(level, t.window.over)) + first * t.early.window + (intro?.window || 0), rest: mix(t.rest.long, t.rest.short, ease(level, t.rest.over)) + first * t.early.rest + (intro?.rest || 0), saves: t.early.saves[level - 1] || 0, mix: mix(t.mix.low, t.mix.high, ease(level, t.mix.over)), aim: mix(t.difficulty.low, t.difficulty.high, ease(level, t.difficulty.over)) + liftAt(level) + (intro?.aim || 0),
+    gap: mix(...t.gap.start, g), regain: mix(...t.gap.regain, g), bump: mix(...t.gap.bump, g) * (1 - first * t.early.bump), coins: Math.min(t.coins.most, t.coins.level + t.coins.perLevel * (level - 1)) };
 }
 // Where a level is and what it asks for. The layout itself is made separately, when it is about to be driven.
 export const planOf = (level) => ({ ...W.planOf(level, W.TOUR_SEED), ...configOf(level) });
@@ -92,7 +103,7 @@ export function tidy(list) {
   return true;
 }
 // Seconds between something coming into view and the last moment to move out of its way.
-export const reaction = (e, v) => (Math.min(SIGHT, e.drop === undefined ? SIGHT : e.m - e.drop + FALL * v) - e.l - HERO.l) / (v * (1 - e.r)) - SWITCH;
+export const reaction = (e, v) => (Math.min(SIGHT, e.off === undefined ? SIGHT : e.m - e.off) - e.l - HERO.l) / (v * (1 - e.r)) - SWITCH;
 
 // ---------- Laying out a level ----------
 const KIND = { a: 'car', b: 'car', c: 'car', d: 'car', e: 'car', f: 'car', m: 'car', n: 'car', A: 'big', B: 'big', u: 'big', t: 'big', x: 'works', y: 'works', h: 'works', i: 'works', r: 'ramp', s: 'ramp' };
@@ -116,9 +127,11 @@ export function build(pattern, cfg, from, flip, r, room = 0, shut = [-1e9, -1e9]
       const W = start + SIZE.works.l + HERO.l, pace = 0.5, e = { type: 'car', lane, to: other, kind: Math.floor(r() * 3), r: pace, ...SIZE.car, paint: Math.floor(r() * 12) }; e.m = W + SIZE.works.l + HERO.l + cfg.window * v + block(e); const gap = ((e.m - W) * (1 - pace)) / pace; e.ce = W - gap - 7 / pace; e.cs = e.ce - 0.5 * v; e.sg = e.cs - 0.9 * v;
       thing('works', { m: W }); out.push(e); shut[lane] = W; last = { ends: other, end: e.m + block(e) }; continue;
     }
-    if (q === 'u' || q === 't') { // a truck that sheds a crate, which lands well ahead of the player
-      const C = start + SIZE.cargo.l + HERO.l, gap = 0.9 * v + 2, e = { type: 'big', lane, kind: 4, r: 0.45, r0: 0.8, ...SIZE.big, paint: Math.floor(r() * 12) }; e.db = C - gap; e.m = C + (6 + 0.75 * (e.r0 - e.r) + e.r * gap) / (1 - e.r); // it keeps up with the player until the crate goes, so that it is seen coming
-      thing('cargo', { m: C, drop: C - gap }); out.push(e); last = { ends: lane, end: e.m + block(e) }; continue;
+    if (q === 'u' || q === 't') { // a truck that loses a crate or two off the back, close enough to be watched and far enough to be dodged
+      const p = SPILL, C = start + SIZE.cargo.l + HERO.l, off = C - (p.ahead - p.bed[0] + spillRun(v)), n = cfg.level >= p.from && r() < p.twice ? 2 : 1, e = { type: 'big', lane, kind: 6, r: p.slow, r0: p.quick, ...SIZE.big, paint: Math.floor(r() * 12) };
+      e.db = off + ((n - 1) * p.next + p.fall + p.slide) * v; e.m = off + (p.ahead + (e.r0 - e.r) * (e.db - off)) / (1 - e.r); // it keeps up with the player until its load is on the road, then brakes
+      // truck: how much further on in the list the truck is
+      for (let i = 0; i < n; i++) { const at = off + i * p.next * v; thing('cargo', { m: C + i * spillGap(v), off: at, drop: at + (p.fall + p.slide) * v, nth: i, truck: n - i }); } out.push(e); last = { ends: lane, end: e.m + block(e) }; continue;
     }
     const kind = type === 'big' ? 4 : type === 'works' ? -1 : coat ? coat[0] : r() < 0.14 ? 5 : Math.floor(r() * 4), size = SIZE[kind === 5 ? 'small' : type], e = { type, lane, kind, r: type === 'works' ? 0 : pattern.pace + (lane === quick ? apart : -apart) / 2 + (r() - 0.5) * 0.012, l: size.l, w: size.w, paint: coat ? coat[1] : Math.floor(r() * 12) };
     if (moves) e.to = other; if (q === 'e' || q === 'f') { e.r = 0.38; e.r0 = 0.72; } if (q === 'm' || q === 'n') { e.r = 0.5; e.r0 = 0; e.kerb = true; }
@@ -133,20 +146,22 @@ export function layout(level) {
   if (made.has(level)) return made.get(level); const finale = C.finaleOf(level), leaps = PATTERNS.filter((p) => p.from <= level && !p.barrier && /[rs]/.test(p.road)).sort((a, b) => a.d - b.d).slice(0, 4); let climax = finale === 'roadblock' && leaps.length > 0;
   const cfg = configOf(level), v = cfg.v, r = rng(1 + (Math.imul(W.levelSeed(W.TOUR_SEED, level), 7919) + GEN * 104729) % 1e9), pad = cfg.window * 0.36, list = [], used = [], end = cfg.goal - v * 0.7;
   // theme: each level leans towards two of the situations met so far
-  const allowed = PATTERNS.filter((p) => p.from <= level), news = Object.keys(MECHANICS).find((k) => MECHANICS[k].from === level), known = Object.keys(MECHANICS).filter((k) => MECHANICS[k].from <= level && MECHANICS[k].has), theme = [known[level % known.length], known[Math.floor(r() * known.length)]]; let at = v * 0.6, lanes = [true, false], seenTo = 0, spare = 0, held = 1, flow = 0, tapped = 0; const shut = [-1e9, -1e9]; // the player always starts in the left lane. held: the lane the last thing was in, so the next can close the other one
+  const allowed = PATTERNS.filter((p) => p.from <= level), news = Object.keys(MECHANICS).find((k) => MECHANICS[k].from === level), known = Object.keys(MECHANICS).filter((k) => MECHANICS[k].from <= level && MECHANICS[k].has), theme = [known[level % known.length], known[Math.floor(r() * known.length)]]; let at = v * (0.6 + (TUNING.early.lead[level - 1] || 0)), lanes = [true, false], seenTo = 0, spare = 0, held = 1, flow = 0, tapped = 0; const shut = [-1e9, -1e9]; // the player always starts in the left lane. held: the lane the last thing was in, so the next can close the other one
   const spots = [], drop = C.CHASE.drop; let fallen = cfg.goal * drop.from - C.dropEvery(level) * v; // where containers may fall
+  let quiet = TUNING.intro[level]?.quiet || 0;
   while (at < end) {
+    if (quiet && at > cfg.goal * C.CHASE.light.from) { at += quiet * v; quiet = 0; }
     if (finale === 'airdrop' && at > fallen + (C.dropEvery(level) - drop.land) * v && at > cfg.goal * drop.from && at < end - 2.6 * v) { fallen = at + drop.land * v; spots.push({ m: fallen, lock: fallen - drop.lock * v }); at += drop.gap * v; }
     // Each level breathes in: easier at the start, hardest in its last third.
     const u = at / cfg.goal, aim = cfg.aim + (u < 0.25 ? -1.2 : u > 0.68 ? 0.9 : 0), recent = used.slice(-Math.min(5, allowed.length - 2)); let done = false;
     for (let go = 0; go < 24 && !done; go++) {
       const lately = used.slice(-2).flatMap((id) => uses(byId.get(id))), odds = allowed.map((p) => { const has = uses(p); return (recent.includes(p.id) ? 0 : Math.exp(-(((p.d - aim) / 1.2) ** 2)) + (has.length ? 4e-3 : 1e-4)) * (news && has.includes(news) ? 5 : 1) * (has.some((k) => theme.includes(k)) ? 2.6 : 1) * (has.some((k) => lately.includes(k)) ? 0.25 : 1) * (has.includes('ramps') && used.filter((id) => uses(byId.get(id)).includes('ramps')).length >= 1 + Math.floor(level / 25) ? 0 : 1); }); let q = r() * odds.reduce((a, b) => a + b), pick = allowed[Math.max(0, odds.findIndex((o) => (q -= o) < 0))];
-      if (news && MECHANICS[news].has && used.length === 1 && go < 6) pick = allowed.filter((p) => uses(p).includes(news)).sort((a, b) => a.d - b.d)[0]; // something new is met on its own, early on
+      if (news && used.length === 1 && go < 6) pick = allowed.filter((p) => (MECHANICS[news].has ? uses(p).includes(news) : p.convoy)).sort((a, b) => a.d - b.d)[0]; // something new is met on its own, early on
       if (go > 14) pick = PATTERNS[used.at(-1) === PATTERNS[0].id ? 1 : 0]; // the fallback: a simple pattern at the speed of the traffic before it, with a little more room each time
       const big = climax && at > cfg.goal - v * 8 && go < 12; if (big) pick = leaps[go % leaps.length]; // the last roadblock is jumped
       const linked = level > 60 && r() < Math.min(0.6, (level - 60) / 400), room = (cfg.window + (linked ? 0 : cfg.rest * (0.7 + r() * 0.6)) + Math.max(0, go - 14) * 0.15) * v, side = r() < 0.88 ? 1 - held : held, add = build(go > 4 && flow && !/[^abAB.xy]/.test(pick.road) ? { ...pick, pace: flow } : pick, cfg, at, leads(pick) === (side === 1), r, room, shut), stop = add.stop; if (pick.id === used.at(-1) && !big) continue; if (climax && !big && at <= cfg.goal - v * 8 && stop > cfg.goal - v * 5) continue; /* leaves room for that jump */ if (stop > end) { spare++; if (spare > 12) break; continue; }
-      const near = [...list.slice(-18), ...add]; if (!tidy(near, v) || add.some((e) => !soft(e) && !e.over && reaction(e, v * (e.r ? 1 : add[0].type === 'boost' ? BOOST : 1)) < 0.85)) continue;
-      const way = solve(near, seenTo, stop + 1, v, { lanes, pad }); if (!way) continue; const taps = way.taps.length ? way.taps : [tapped]; if (go < 12 && !/[rsut]/.test(pick.road) && stop - taps.at(-1) > 2.3 * v) continue; // keep the thumb busy
+      const near = [...list.slice(-18), ...add]; if (!tidy(near, v) || add.some((e) => !soft(e) && !e.over && !e.nth /* a second crate lands right behind the first, in a lane already closed */ && reaction(e, v * (e.r ? 1 : add[0].type === 'boost' ? BOOST : 1)) < 0.85)) continue;
+      const way = solve(near, seenTo, stop + 1, v, { lanes, pad }); if (!way) continue; const taps = way.taps.length ? way.taps : [tapped]; if (go < 12 && !/[rsut]/.test(pick.road) && stop - taps.at(-1) > (2.3 + 2 * easyAt(level) ** 3) * v) continue; // keep the thumb busy, from the second level on
       add.forEach((e) => { e.pattern = pick.id; }); list.push(...add); used.push(pick.id); if (big) climax = false; at = stop; seenTo = stop + 1; lanes = way.lanes; held = add.held; add.forEach((e) => { if (e.type === 'works' || e.type === 'police') shut[e.lane] = e.m; }); done = true; tapped = taps.at(-1); flow = add.findLast((e) => e.r)?.r ?? flow;
     }
     if (!done) { if (spare > 12) break; at += 12; }
@@ -164,23 +179,23 @@ export function layout(level) {
 }
 
 // ---------- Coin trails ----------
-// Some follow the way through, lane changes and all. Others tempt: they lead right up to the back of a car, or over a jump. None is ever needed.
+// They mark the way through, or lead over a jump. None is ever needed. Few and tidy: what matters on the road is the traffic.
 export const height = (u) => JUMP.lip * (1 - u) + JUMP.high * 4 * u * (1 - u); // u: 0 at the edge of the ramp, 1 at the landing
 function trails(level, cfg, list, taps) {
   const r = rng(level * 6007 + 11), v = cfg.v, turn = SWITCH * v, coins = [], ramps = list.filter((e) => e.type === 'ramp'), busy = (D) => ramps.some((e) => D > e.m - 34 && D < e.m + e.l + e.fly + 8);
   const xAt = (D) => { let lane = 0, x = -LANE; for (const t of taps) { if (t > D) break; const u = clamp((D - t) / turn); x = heroX(lane ? 1 - u : u); lane = 1 - lane; } return x; }, put = (m, x, y = 0) => coins.push({ m, x, y });
-  for (let D = 55 + r() * 25; D < cfg.goal - 45; D += v * (1.3 + r() * 1.7)) {
-    const next = taps.find((t) => t > D && t < D + v * 2.2), e = next && list.find((q) => !soft(q) && !q.over && q.r && q.cs === undefined && (xAt(next - 0.1) > 0 ? 1 : 0) === q.lane && q.m - block(q) > next + turn * 0.5 && q.m - block(q) < next + v * 1.2);
-    if (level > 2 && e && r() < 0.4) { const stop = e.m - block(e) - turn * 0.5 - v * 0.08, x = xOf(e.lane); for (let m = stop - 3.4 * 4; m <= stop + 0.01; m += 3.4) if (!busy(m) && (m <= next || m > next)) put(m, x); D = stop; continue; } // pull out late, or miss the last ones
-    const n = 5 + Math.floor(r() * 5); for (let i = 0; i < n; i++, D += 3.4) if (!busy(D)) put(D, xAt(D));
+  // Short straight rows, each within one lane: never across a lane change, so that they never run between the lanes, and with a good rest after each.
+  const t = TUNING.trail; for (let D = 45 + r() * 15; D < cfg.goal - 30;) {
+    const last = taps.filter((q) => q <= D).at(-1) ?? -99, from = Math.max(D, last + turn + 3), to = Math.min(cfg.goal - 20, (taps.find((q) => q > D) ?? 1e9) - 2), n = Math.min(t.row[0] + Math.floor(r() * (t.row[1] - t.row[0] + 1)), 1 + Math.floor((to - from) / t.apart));
+    if (n < t.row[0]) { D = to + 2.5; continue; } let put1 = 0; for (let i = 0; i < n; i++) if (!busy(from + i * t.apart)) { put(from + i * t.apart, xAt(from + i * t.apart)); put1++; } D = from + n * t.apart + (put1 ? v * (t.rest[0] + r() * (t.rest[1] - t.rest[0])) : 0);
   }
-  for (const e of ramps) { for (let i = 0; i < 6; i++) put(e.m - e.l - 24 + i * 3.6, xOf(e.lane)); for (let i = 1; i < 7; i++) put(e.m + e.l + (e.fly * i) / 7, xOf(e.lane), height(i / 7)); }
+  for (const e of ramps) { for (let i = 0; i < 3; i++) put(e.m - e.l - 16 + i * t.apart, xOf(e.lane)); for (let i = 1; i < 5; i++) put(e.m + e.l + (e.fly * i) / 5, xOf(e.lane), height(i / 5)); } // up a ramp and over the jump
   return coins.sort((a, b) => a.m - b.m);
 }
 
 // ---------- Driving ----------
 // A run with an empty road.
-export const blankRun = (cfg) => ({ cfg, finale: null, beam: null, lit: false, drops: [], rams: [], list: [], coins: [], sprint: 0, sprinting: false, surge: 0, kick: 0, closePay: 0, fever: 0, hot: 0, hotTime: 0, fevers: 0, extra: 0, smashed: 0, dodged: 0, gone: 0, per: 0, coinAt: 0, got: 0, y: 0, air: null, boostTo: -1, rush: 0, D: 0, p: 0, lane: 0, x: -LANE, side: 0, slow: 0, gap: cfg.gap, bumps: 0, damage: 0, close: 0, chain: 0, chainAt: -9, time: 0, over: null });
+export const blankRun = (cfg) => ({ cfg, finale: null, beam: null, lit: false, drops: [], rams: [], list: [], coins: [], sprint: 0, sprinting: false, surge: 0, kick: 0, closePay: 0, fever: 0, hot: 0, hotTime: 0, fevers: 0, extra: 0, smashed: 0, dodged: 0, gone: 0, per: 0, coinAt: 0, got: 0, y: 0, air: null, boostTo: -1, rush: 0, saves: cfg.saves, D: 0, p: 0, lane: 0, x: -LANE, side: 0, slow: 0, gap: cfg.gap, bumps: 0, damage: 0, close: 0, chain: 0, chainAt: -9, time: 0, over: null });
 export function newRun(level) {
   const cfg = configOf(level), { list, coins, rams, drops, finale } = layout(level); return { ...blankRun(cfg), finale, beam: finale === 'searchlight' ? C.newBeam(level) : null, drops: drops.map((q) => ({ ...q, lane: null, left: null, done: false, hit: false })), rams: rams.map((q) => ({ ...q, done: false, struck: false, aimed: false, off: false, left: null })), list: list.map((e) => ({ ...e, was: false, inWay: false, hit: false, near: false, done: false })), coins: coins.map((c) => ({ ...c, got: false })) };
 }
@@ -207,11 +222,12 @@ export function step(run, dt) {
     const lip = e.m + e.l, foot = e.m - e.l; if (run.D >= foot && run.D < lip) run.y = (JUMP.lip * (run.D - foot)) / (lip - foot); if (D0 < lip && run.D >= lip) { e.done = true; run.air = { from: lip, to: lip + e.fly }; run.y = JUMP.lip; event = { type: 'jump', e }; }
   }
   while (run.coinAt < run.coins.length && run.coins[run.coinAt].m < run.D - 2) run.coinAt++;
-  for (let i = run.coinAt; i < run.coins.length && run.coins[i].m < run.D + 2; i++) { const c = run.coins[i]; if (!c.got && Math.abs(c.x - run.x) < 1.25 && Math.abs(c.y - run.y) < 1.5) { c.got = true; run.got++; if (run.hot) run.extra += C.CHASE.fever.times - 1; else run.fever += C.CHASE.fever.coins / (run.per || run.coins.length); } }
+  for (let i = run.coinAt; i < run.coins.length && run.coins[i].m < run.D + 2; i++) { const c = run.coins[i]; if (!c.got && Math.abs(c.x - run.x) < 1.25 && Math.abs(c.y - run.y) < 1.5) { c.got = true; run.got++; run.extra += TUNING.coin * (run.hot ? C.CHASE.fever.times : 1) - 1; if (!run.hot) run.fever += (C.CHASE.fever.coins * (1 + 0.5 * easyAt(cfg.level))) / (run.per || run.coins.length); } }
   if (!run.air) for (const e of run.list) {
     if (e.hit || soft(e) || run.D < e.drop || Math.abs(e.m - run.D) > 40) continue; const s = along(e, run.D), x = across(e, run.D), os = e.l + HERO.l - Math.abs(s - run.D), ox = e.w + HERO.w - Math.abs(x - run.x);
     if (os > 0 && ox > 0) {
       if (run.hot) { e.hit = true; e.flung = 'smash'; run.smashed++; run.extra += C.CHASE.fever.smash; event ||= { type: 'smash', e }; continue; } // Fever: straight through
+      if (!e.was && ox > 0.35 && run.saves > 0) { run.saves--; e.hit = true; e.flung = 'smash'; run.slow = 1; run.bumps++; run.chain = 0; run.gap -= cfg.bump; event = { type: 'saved', e }; continue; } // the first levels forgive a crash or two: what was in the way is knocked aside
       if (!e.was && ox > 0.35) { run.over = 'crash'; return { type: 'crash', e }; }
       // Caught it from the side: a scrape. The player is shoved back the way they came and the police gain.
       e.hit = true; run.lane = run.x > x ? 1 : 0; run.slow = 1; run.bumps++; run.chain = 0; run.gap -= cfg.bump; if (run.gap <= g.caught) { run.over = 'caught'; return { type: 'caught', e }; } event = { type: 'bump', e };
@@ -249,4 +265,4 @@ export function step(run, dt) {
   return event;
 }
 // first: this level had never been finished before; replays pay what is picked up on the road. fresh: how many stars were won for the first time.
-export const rewards = (run, { first = true, fresh = 0 } = {}) => { const level = first ? run.cfg.coins : 0, close = run.closePay, stars = fresh * C.CHASE.stars.pay, got = (run.got + run.extra) * TUNING.coin; return { level, close, stars, got, total: level + close + stars + got }; };
+export const rewards = (run, { first = true, fresh = 0 } = {}) => { const level = first ? run.cfg.coins : 0, close = run.closePay, stars = fresh * C.CHASE.stars.pay, got = run.got + run.extra; return { level, close, stars, got, total: level + close + stars + got }; };

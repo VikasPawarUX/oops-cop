@@ -4,7 +4,7 @@
 //   a b   a car in the first lane / the second lane        A B   a truck or bus
 //   x y   roadworks closing the first / second lane        c d   a car that signals and moves over: first to second / second to first
 //   e f   a car that brakes hard, brake lights first       m n   a car that pulls out from the kerb
-//   h i   roadworks hidden behind a car that moves away    u t   a truck that drops a crate on the road
+//   h i   roadworks hidden behind a car that moves away    u t   an open truck that loses a crate or two on the road
 //   r s   both lanes blocked, and a stunt ramp over it     !     a speed boost: what follows is met faster
 //   .     a little extra room
 // Nothing may follow roadworks in the same lane for about 75 metres: that traffic would have had to drive through them.
@@ -37,13 +37,13 @@ export const PATTERNS = [
   // Speed boosts
   P('boost', '!a.bb', 2.8, 6), P('boost-weave', '!aba', 4.5, 10), P('boost-rows', '!aabbab', 6.2, 22), P('boost-brake', '!abe', 7.3, 36), P('boost-rush', '!ababab', 8, 44),
   // Police roadblocks with a stunt ramp, and later one jump after another
-  P('ramp', 'r', 3, 8), P('swap-ramp', 'b.r', 4, 10), P('ramp-weave', 'rab', 5.2, 15), P('barrier-ramp', 'br', 6, 20, 0.67, BARRIER), P('double-ramp', 'r.s', 5.6, 17), P('ramp-swap-ramp', 'r.sb', 6.4, 24, 0.67, BARRIER), P('stunt-run', 'rs.b', 7.4, 36), P('triple-ramp', 'r.s.r', 8.4, 50),
+  P('ramp', 'r', 3, 5), P('swap-ramp', 'b.r', 4, 8), P('ramp-weave', 'rab', 5.2, 15), P('barrier-ramp', 'br', 6, 20, 0.67, BARRIER), P('double-ramp', 'r.s', 5.6, 17), P('ramp-swap-ramp', 'r.sb', 6.4, 24, 0.67, BARRIER), P('stunt-run', 'rs.b', 7.4, 36), P('triple-ramp', 'r.s.r', 8.4, 50),
   // Cars pulling out from the kerb
   P('merger', 'm.b', 3.2, 9), P('car-then-merger', 'bm', 4.2, 11), P('merger-weave', 'mba', 5.3, 18), P('two-mergers', 'm.n', 6, 24), P('merger-rush', 'mbab', 7.2, 34),
   // Roadblocks behind a car
   P('hidden-works', 'h', 3.6, 10), P('hidden-then-car', 'h.a', 4.6, 13), P('car-then-hidden', 'bh', 5.4, 19), P('hidden-weave', 'hab', 6.5, 28, 0.5), P('hidden-then-merger', 'h.n', 7.6, 42),
   // Falling cargo
-  P('cargo', 'u.b', 3.9, 12), P('cargo-weave', 'u.ba', 5, 16, 0.46), P('car-then-cargo', 'bu.b', 5.8, 23), P('cargo-chain', 'bb.u.b', 7.3, 38),
+  P('cargo', 'u.b', 3.9, 11), P('cargo-weave', 'u.ba', 5, 16, 0.46), P('car-then-cargo', 'bu.b', 5.8, 23), P('cargo-chain', 'bb.u.b', 7.3, 38),
   // Situations on top of each other
   P('brake-then-ramp', 'e.s', 6, 27), P('merge-then-ramp', 'm.s', 6.8, 33), P('ramp-then-works', 'rb.x', 6.9, 35), P('cargo-then-changer', 'u.c', 7.5, 40, 0.46), P('merge-and-brake', 'mbe', 7.7, 45), P('ramp-then-boost', 'r!aba', 8.2, 52), P('hidden-and-brake', 'f.h', 8.4, 56), P('cargo-and-merge', 'u.n', 8.1, 54), P('everything', 'mbu.be', 9.2, 75),
   // Everything together
@@ -51,7 +51,8 @@ export const PATTERNS = [
 ];
 // What a pattern asks the player to know. New ones are introduced gently, one at a time.
 export const MECHANICS = {
-  trucks: { from: 2, has: /[ABut]/ }, convoys: { from: 3, has: null }, roadworks: { from: 4, has: /[xyhi]/ }, brakers: { from: 5, has: /[ef]/ }, boosts: { from: 6, has: /!/ }, changers: { from: 7, has: /[cd]/ },
-  ramps: { from: 8, has: /[rs]/ }, mergers: { from: 9, has: /[mn]/ }, hidden: { from: 10, has: /[hi]/ }, cargo: { from: 12, has: /[ut]/ },
+  trucks: { from: 2, has: /[ABut]/ }, convoys: { from: 3, has: null }, roadworks: { from: 4, has: /[xyhi]/ }, boosts: { from: 7, has: /!/ }, brakers: { from: 6, has: /[ef]/ }, changers: { from: 8, has: /[cd]/ },
+  ramps: { from: 5, has: /[rs]/ }, mergers: { from: 9, has: /[mn]/ }, hidden: { from: 10, has: /[hi]/ }, cargo: { from: 11, has: /[ut]/ },
 };
 export const uses = (p) => Object.keys(MECHANICS).filter((k) => MECHANICS[k].has?.test(p.road));
+for (const p of PATTERNS) p.from = Math.max(p.from, p.convoy ? MECHANICS.convoys.from : 0, ...uses(p).map((k) => MECHANICS[k].from)); // nothing turns up before what it is made of has been met

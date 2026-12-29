@@ -7,15 +7,16 @@ import { planOf } from './tour.js';
 // ---------- Balance ----------
 export const CHASE = {
   fever: { close: 0.08, coins: 1.6, dodge: 0.2, secs: 5, times: 2, smash: 2 }, // how much of the meter a close call, all of a level's coins together and a dodged ram fill; how long it lasts; what coins are worth in it; coins for each thing smashed
-  ram: { from: 4, every: 8, most: 6, start: 0.3, apart: 4.5, lead: 0.28, slack: 0.26, closing: 12, wide: 1.3, hits: 2, look: 1.9, commit: 0.9, nice: 1.2, perfect: 0.45 }, // first level with rams, levels per extra ram, most in one level; how far in the first may come; seconds between two; how early they strike; seconds always left to dodge; metres a second they gain; how wide they are; hits the car can take before it is a wreck; seconds before it strikes that it starts to look for the player, and has to have made up its mind; how late a dodge has to be, in seconds before the smash, to be a nice one or a perfect one
-  light: { from: 0.1, wide: 1.6, react: 0.36, speed: 8, fill: [1.7, 1.3], boxed: 0.35, cap: 0.65, room: 0.8, over: 30, drain: 2.2, alarm: 0.6, bored: 0.3, rest: 2.4, come: 0.9 }, // the searchlight: how far into the level it arrives; how near its middle counts as seen; seconds before it follows a lane change, and metres a second it then moves; seconds in the light until the end, early and late in the game; how fast it fills instead while traffic leaves nowhere to go, how full that can ever make it, and seconds of open road in the other lane that count as somewhere; seconds in the dark to clear a full meter; how full it is when the alarm goes; how full it must have been for an escape to count; seconds the helicopter then stays away; seconds it takes to arrive
+  ram: { from: 4, more: 16, every: 8, most: 6, start: 0.3, apart: 4.5, lead: 0.28, slack: 0.26, closing: 12, wide: 1.3, hits: 2, look: 1.9, commit: 0.9, nice: 1.2, perfect: 0.45 }, // first level with rams, first with a second one, levels per extra ram after that, most in one level; how far in the first may come; seconds between two; how early they strike; seconds always left to dodge; metres a second they gain; how wide they are; hits the car can take before it is a wreck; seconds before it strikes that it starts to look for the player, and has to have made up its mind; how late a dodge has to be, in seconds before the smash, to be a nice one or a perfect one
+  light: { from: 0.1, wide: 1.6, react: 0.36, speed: 8, fill: [1.7, 1.3], boxed: 0.35, cap: 0.65, room: 0.8, over: 30, drain: 1.9, alarm: 0.6, bored: 0.3, rest: 2.4, come: 0.9, soft: { 15: 1, 27: 0.5, 39: 0.2 }, ease: { fill: 1.4, react: 0.3, speed: -2.5, drain: -0.7, rest: 1.4 } }, // the searchlight: how far into the level it arrives; how near its middle counts as seen; seconds before it follows a lane change, and metres a second it then moves; seconds in the light until the end, early and late in the game; how fast it fills instead while traffic leaves nowhere to go, how full that can ever make it, and seconds of open road in the other lane that count as somewhere; seconds in the dark to clear a full meter; how full it is when the alarm goes; how full it must have been for an escape to count; seconds the helicopter then stays away; seconds it takes to arrive; how gentle it is the first times it is met, by level; and what full gentleness adds to those numbers
   drop: { from: 0.14, every: [4.6, 3.2], over: 30, lock: 1.15, react: 0.42, gap: 1.3, land: 0.74, l: 2.2, wide: 1.8, nice: 0.75, perfect: 0.36, pay: 3 }, // containers: how far in the first may fall; seconds between two, early and late in the game; seconds before it lands that it fixes on a lane; seconds of that the player may spend noticing; seconds of road kept free of traffic around it, and where in that it lands; half its length; how near its middle is a hit; how late an escape has to be, in seconds, to be nice or perfect; coins for a late one
   crowd: [0, 0.34, 0.68],   // how far into a level each police car joins
   stars: { coins: 0.85, close: [0.16, 0.36], smash: [2, 5], over: 60, plain: 3, pay: 25 }, // what the second star takes: a share of the level's coins, close calls for every second of the level, or things smashed in Fever, the last two early and late in the game; how many levels ask only for coins at first; and coins for each new star after the first
 };
 export const FINALES = ['searchlight', 'truck', 'airdrop', 'roadblock'];
-export function finaleOf(level) { const n = planOf(level).chase; return n ? FINALES[(n - 1) % FINALES.length] : null; } // they take turns, so two in a row are never alike
-export const ramsIn = (level, finale) => (finale === 'helicopter' ? 0 : Math.max(finale === 'truck' ? 3 : 0, level < CHASE.ram.from ? 0 : Math.min(CHASE.ram.most, 1 + Math.floor((level - CHASE.ram.from) / CHASE.ram.every)) + (finale === 'truck' ? 2 : 0)));
+export const CALM = 3; // the first levels have no big chase at all
+export function finaleOf(level) { const n = level > CALM && planOf(level).chase; return n ? FINALES[(n - 1) % FINALES.length] : null; } // they take turns, so two in a row are never alike
+export const ramsIn = (level, finale) => (CHASE.light.soft[level] === 1 ? 0 : Math.max(finale === 'truck' ? 3 : 0, level < CHASE.ram.from ? 0 : Math.min(CHASE.ram.most, 1 + Math.max(0, 1 + Math.floor((level - CHASE.ram.more) / CHASE.ram.every))) + (finale === 'truck' ? 2 : 0)));
 
 // ---------- Rams ----------
 // A police car charges up one lane just as something is about to close it. Out of the way in time, and it hits the traffic instead.
@@ -44,7 +45,7 @@ export function ramAt(q, D, v) { const left = Math.max(0, q.end - D) / v, last =
 // Being seen fills the meter, the dark drains it. Clear it and the helicopter loses the player for a while; let it fill and it fires.
 // Fever is no shelter from it: the car goes through traffic then, but the light still sees it.
 const grow = (level, [a, b], over) => a + (b - a) * (1 - Math.exp(-(level - 1) / over));
-export const newBeam = (level) => ({ x: 0, lane: 0, wait: 0, ahead: 14, rest: 1e9, meter: 0, peak: 0, lit: false, alarm: false, fill: grow(level, CHASE.light.fill, CHASE.light.over) });
+export const newBeam = (level) => { const c = CHASE.light, k = c.soft[level] || 0, now = (q) => c[q] + k * c.ease[q]; return { x: 0, lane: 0, wait: 0, ahead: 14, rest: 1e9, meter: 0, peak: 0, lit: false, alarm: false, fill: grow(level, c.fill, c.over) + k * c.ease.fill, react: now('react'), speed: now('speed'), drain: now('drain'), away: now('rest') }; };
 // Whether traffic leaves the player nowhere to go right now. Being seen then hardly counts: the light only punishes staying when there was a way out.
 export function boxedIn(run) {
   if (run.air) return true; if (run.hot) return false; /* in Fever nothing is in the way */ const v = run.cfg.v, x = xOf(1 - run.lane); for (const e of run.list) {
@@ -62,11 +63,11 @@ function wayOut(run, b) {
 export function stepBeam(b, run, t) {
   const c = CHASE.light; b.lit = false; if (b.rest > 1e6 && run.D >= (b.from ?? run.cfg.goal * c.from)) b.rest = 0.01;
   if (b.rest > 0) { b.rest -= t; b.ahead = Math.min(14, b.ahead + 30 * t); b.x += (Math.sin(run.D / 17) * 5 - b.x) * Math.min(1, 4 * t); if (b.rest > 0) return null; b.rest = 0; b.lane = run.lane; b.wait = 0; return 'found'; }
-  b.ahead = Math.max(0, b.ahead - (14 / c.come) * t); if (run.lane !== b.lane) { b.wait += t; if (b.wait >= c.react) { b.lane = run.lane; b.wait = 0; } } else b.wait = Math.max(0, b.wait - t); // flicking back and forth does not fool it for long
-  const to = xOf(b.lane), go = c.speed * t; b.x += Math.max(-go, Math.min(go, to - b.x)); b.lit = b.ahead < 1.5 && Math.abs(run.x - b.x) < c.wide;
-  if (!b.lit) b.meter = Math.max(0, b.meter - t / c.drain); else if (!boxedIn(run) && (b.meter < c.cap || wayOut(run, b))) b.meter += t / b.fill; else if (b.meter < c.cap) b.meter = Math.min(c.cap, b.meter + (t / b.fill) * c.boxed); // it can only finish off someone who could have moved
+  b.ahead = Math.max(0, b.ahead - (14 / c.come) * t); if (run.lane !== b.lane) { b.wait += t; if (b.wait >= b.react) { b.lane = run.lane; b.wait = 0; } } else b.wait = Math.max(0, b.wait - t); // flicking back and forth does not fool it for long
+  const to = xOf(b.lane), go = b.speed * t; b.x += Math.max(-go, Math.min(go, to - b.x)); b.lit = b.ahead < 1.5 && Math.abs(run.x - b.x) < c.wide;
+  if (!b.lit) b.meter = Math.max(0, b.meter - t / b.drain); else if (!boxedIn(run) && (b.meter < c.cap || wayOut(run, b))) b.meter += t / b.fill; else if (b.meter < c.cap) b.meter = Math.min(c.cap, b.meter + (t / b.fill) * c.boxed); // it can only finish off someone who could have moved
   b.peak = Math.max(b.peak, b.meter); if (b.meter >= 1) return 'blast';
-  if (!b.meter && !b.lit && b.peak > c.bored) { b.rest = c.rest; b.peak = 0; b.alarm = false; return 'lost'; }
+  if (!b.meter && !b.lit && b.peak > c.bored) { b.rest = b.away; b.peak = 0; b.alarm = false; return 'lost'; }
   if (b.meter > c.alarm && !b.alarm) { b.alarm = true; return 'alarm'; } if (b.meter < c.alarm * 0.7) b.alarm = false; return null;
 }
 
@@ -87,7 +88,7 @@ export const laneAt = (taps, D) => taps.filter((t) => t < D).length % 2;
 // ---------- Fever ----------
 // It only ends once there is a fair way on from wherever the player is: nobody is dropped into the back of a truck.
 export function clearAhead(run) {
-  if (run.air || (run.p > 0 && run.p < 1)) return false; const v = run.cfg.v, near = run.list.filter((e) => !e.hit && e.m > run.D - 60 && e.m < run.D + 5 * v);
+  if (run.air || (run.p > 0 && run.p < 1)) return false; if (run.list.some((e) => e.type === 'ramp' && run.D > e.m - e.l && run.D < e.m + e.l + e.fly)) return false; /* past the foot of a ramp without having taken it: the roadblock behind it is still ahead */ const v = run.cfg.v, near = run.list.filter((e) => !e.hit && e.m > run.D - 60 && e.m < run.D + 5 * v);
   return !!solve([...near, ...run.rams.filter((q) => !q.done).map(ramWall), ...run.drops.filter((q) => !q.done && q.lane !== null).map((q) => dropWall(q))], run.D, Math.min(run.cfg.goal, run.D + 2.8 * v), v, { lanes: [run.lane === 0, run.lane === 1], pad: run.cfg.window * 0.3 });
 }
 

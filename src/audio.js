@@ -133,6 +133,7 @@ export const SFX = {
   slam: (t) => { dip(t, 0.3, 0.5); any('smash', 3, t, 0.9, { rate: 0.86 }); shot('chirp1', t + 0.05, 0.2, { rate: 0.85 }); }, // shoved from behind
   glass: (t) => shot('glass', t + 0.02, 0.3),
   smash: (t, k) => any('smash', 3, t, 0.5, { rate: 1 + Math.min(k, 8) * 0.012 }),
+  box: (t, k) => shot('crate', t, k ? 0.42 : 0.55, { rate: k ? 1.14 : 1 }), // a wooden box off the back of a truck
   thunk: (t) => { dip(t, 0.35, 0.5); shot('steel', t, 0.95); },
   blast: (t) => { dip(t, 0.08, 1.6); shot('blast', t, 1); },
   skid: (t) => { dip(t, 0.25, 0.8); shot('skid', t, 0.42); shot('land', t + 0.62, 0.4, { rate: 0.9 }); }, // brakes locked, then still

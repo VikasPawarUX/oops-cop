@@ -50,7 +50,7 @@ function hero({ body, doors, roof, police }) {
 // ---------- the scene ----------
 const scene = new T.Scene(); scene.environment = env; scene.environmentIntensity = 0.3;
 const sun = new T.DirectionalLight('#fff4e0', 1.75); sun.position.set(-5, 9, 6); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.radius = 5; sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, far: 30 }); scene.add(sun, new T.HemisphereLight('#ffffff', '#7a78e6', 0.95));
-const cam = new T.PerspectiveCamera(37.4, 1, 1, 60); cam.position.set(-2.3, 2.35, 8.0); cam.lookAt(0.31, 1.4, 0);
+export const cam = new T.PerspectiveCamera(37.4, 1, 1, 60); cam.position.set(-2.3, 2.35, 8.0); cam.lookAt(0.31, 1.4, 0);
 const RED = paint('#ff2136'), INKY = paint('#20264a'), me = hero({ body: RED, doors: RED, roof: RED }), cop = hero({ body: INKY, doors: WHITE, roof: WHITE, police: true });
 me.position.set(-0.42, 0, 1.2); me.rotation.set(-0.03, 0.42, 0.05); me.scale.setScalar(1.12); cop.position.set(1.72, 1.15, -2.3); cop.rotation.set(0.13, -0.2, -0.1); cop.scale.setScalar(1.36); scene.add(me, cop);
 const road = new T.Mesh(new T.PlaneGeometry(60, 60), new T.ShadowMaterial({ color: '#0b2f86', opacity: 0.6, depthWrite: false })); road.rotation.x = -Math.PI / 2; road.receiveShadow = true; scene.add(road);

@@ -112,6 +112,7 @@ export const RECIPES = {
   firework0: firework(0), firework1: firework(1),
   // Small things
   clink: () => { seed = 331; const x = blank(0.42); x[0] = 1; x[Math.floor(0.034 * RATE)] = 0.6; const y = ring(x, [[3140, 0.05, 0.8], [4420, 0.07, 1], [6510, 0.05, 0.7], [8230, 0.035, 0.5], [10400, 0.02, 0.3]]); return done(mix(level(y), gust(0.42, 'high', 5000, 0.7, (t) => Math.exp(-t / 0.002)), 0.4), 0.1); }, // two coins touching
+  crate: () => { seed = 371; const x = blank(0.75); for (const [at, k] of [[0, 1], [0.29, 0.5], [0.52, 0.18]]) mix(x, knocks(0.2, 4, 0.02, { tau: [0.001, 0.003] }), k, at); const y = level(ring(x, [[165, 0.05, 1], [272, 0.04, 0.9], [430, 0.03, 0.7], [690, 0.02, 0.45], [1040, 0.012, 0.25]])); mix(y, blow(0.75, 105, 55, 0.06), 0.5); return done(street(y, 0.2), 0.2); }, // planks on tarmac: a knock and two smaller ones, over before they ring
   latch: () => { seed = 341; const x = blank(0.12); mix(x, knocks(0.12, 1, 0.001, { tau: [0.001, 0.0012] })); mix(x, knocks(0.12, 1, 0.001, { tau: [0.001, 0.0012] }), 0.55, 0.022); return done(level(ring(x, [[1150, 0.006, 1], [2300, 0.005, 0.8], [3700, 0.004, 0.6], [320, 0.012, 0.7]])), 0.02); }, // a switch on a dashboard
   bolt: () => { seed = 351; const x = knocks(0.6, 3, 0.012, { tau: [0.001, 0.003] }), y = level(ring(x, [[410, 0.05, 0.7], [1130, 0.06, 0.8], [1870, 0.07, 1], [2960, 0.06, 0.7], [4610, 0.05, 0.5]])); mix(y, blow(0.6, 120, 55, 0.07), 0.9); return done(street(y, 0.25), 0.15); }, // steel driven home
 };

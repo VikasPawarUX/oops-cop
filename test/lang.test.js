@@ -19,7 +19,7 @@ test('every phrase the page and the code ask for exists', () => {
 });
 test('letters are whole, so that shouts can be drawn one letter at a time', () => { for (const w of Object.values(WORDS)) for (const s of Object.values(w).flatMap(forms)) assert.equal(s, s.normalize('NFC')); });
 test('the small Chinese, Japanese and Korean fonts hold every character that is used', () => {
-  for (const k of ['zh', 'ja', 'ko']) assert.equal(readFileSync(`src/fonts/${k}.txt`, 'utf8').trim(), wide([WORDS[k], PLACES[k]]), `${k}: run tools/fonts.sh`); assert.equal(readFileSync('src/fonts/names.txt', 'utf8').trim(), wide([LANGS.zh, LANGS.ja, LANGS.ko]));
+  for (const k of ['zh', 'ja', 'ko']) { const held = new Set(readFileSync(`src/fonts/${k}.txt`, 'utf8')), lacks = [...wide([WORDS[k], PLACES[k]])].filter((c) => !held.has(c)); assert.deepEqual(lacks, [], `${k}: run tools/fonts.sh`); } assert.equal(readFileSync('src/fonts/names.txt', 'utf8').trim(), wide([LANGS.zh, LANGS.ja, LANGS.ko]));
 });
 test('the title of a new place breaks into two rows in every language', () => {
   for (const k of Object.keys(LANGS)) { speak(k); for (const key of ['newPlace', 'tourNew']) { const [a, b] = rows(key, { n: 2 }); assert.ok(a && b && !`${a}${b}`.includes('|'), `${k} ${key}`); assert.ok(b.length <= 28 && a.length <= 26, `${k} ${key}: too long`); } assert.equal(rows('tour', { n: 2 })[0], ''); } speak('en'); assert.deepEqual(rows('newPlace'), ['New destination', 'unlocked!']);

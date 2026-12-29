@@ -1,0 +1,2 @@
+// Turns pictures into files away from the page, so that it goes on at full speed when the page is not in front.
+onmessage = async ({ data: { img, url } }) => { const c = new OffscreenCanvas(img.width, img.height); c.getContext('2d').drawImage(img, 0, 0); img.close(); const b = await c.convertToBlob({ type: 'image/jpeg', quality: 0.96 }); await fetch(url, { method: 'POST', body: b }); postMessage(url); };

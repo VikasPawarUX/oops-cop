@@ -23,7 +23,7 @@ export function levelAt(seed, k) {
   const t = ENDLESS, want = t.order[k % t.order.length] || null, base = Math.min(t.most, t.first + t.climb * k), r = rng(seed * 7919 + k * 104729 + 1), fits = []; for (let n = base; n <= base + MOST && (n <= base + (k ? Math.min(t.spread, 6 + 2 * k) : 2) || !fits.length); n++) if (finaleOf(n) === want) fits.push(n);
   return fits[Math.floor(r() * fits.length)];
 }
-const FIELDS = ['m', 'sg', 'cs', 'ce', 'db', 'drop'];
+const FIELDS = ['m', 'sg', 'cs', 'ce', 'db', 'off', 'drop'];
 const move = (e, by) => { const q = { ...e }; for (const f of FIELDS) if (q[f] !== undefined) q[f] += by; return q; };
 // Joins a section to the end of the road. Whichever lane the player comes out of the last one in, there is a way into this one.
 export function join(run, l) {
